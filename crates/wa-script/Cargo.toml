@@ -1,0 +1,12 @@
+[package]
+name = "wa-script"
+description = "SCRP scripts and EVNT bindings of Warcraft Adventures"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+[dev-dependencies]
+wa-rsc.workspace = true

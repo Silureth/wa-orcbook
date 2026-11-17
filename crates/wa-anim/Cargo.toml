@@ -1,0 +1,12 @@
+[package]
+name = "wa-anim"
+description = "ANIM track programs of Warcraft Adventures: parser and frame player"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+[dev-dependencies]
+wa-rsc.workspace = true

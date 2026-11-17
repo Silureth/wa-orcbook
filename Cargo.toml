@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+wa-rsc = { path = "crates/wa-rsc" }
+wa-audio = { path = "crates/wa-audio" }
+wa-gfx = { path = "crates/wa-gfx" }
+wa-anim = { path = "crates/wa-anim" }
+wa-script = { path = "crates/wa-script" }
+
+# Decoding hundreds of MB of game data is slow unoptimised; keep debug
+# builds fast enough to run the real-data tests and, later, the game.
+[profile.dev]
+opt-level = 1

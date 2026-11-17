@@ -1,0 +1,9 @@
+[package]
+name = "wa-rsc"
+description = "Reader for the LBRC resource containers (.rsc) used by Warcraft Adventures"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"

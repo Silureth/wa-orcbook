@@ -1,0 +1,20 @@
+[package]
+name = "wa-tool"
+description = "Command-line inspector/extractor for Warcraft Adventures data files"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wa-tool"
+path = "src/main.rs"
+
+[dependencies]
+wa-rsc.workspace = true
+wa-audio.workspace = true
+wa-gfx.workspace = true
+wa-anim.workspace = true
+wa-script.workspace = true
+png = "0.17"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
