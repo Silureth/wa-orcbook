@@ -1,0 +1,13 @@
+[package]
+name = "wa-engine"
+description = "The Warcraft Adventures engine: book, pages, events, scripts and stage"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"
+wa-rsc.workspace = true
+wa-script.workspace = true
+wa-gfx.workspace = true
+wa-anim.workspace = true

@@ -115,6 +115,29 @@ enum Command {
         #[arg(short, long, default_value = "out/anim")]
         out: PathBuf,
     },
+    /// Boot the game headless (no window yet): load the start page, fire
+    /// its load event, and print the event trace plus the engine services
+    /// the scripts asked for that are not implemented yet.
+    Boot {
+        /// BOOK.INI, or the game folder containing it.
+        #[arg(default_value = "..")]
+        game: PathBuf,
+        /// Start in the developers' service menu (same as [Common] Debug=1).
+        #[arg(long)]
+        service_menu: bool,
+        /// Start page (default: BOOK.INI [Common] StartUp).
+        #[arg(long)]
+        page: Option<u32>,
+        /// Run the engine clock for this many seconds after start-up.
+        #[arg(long, default_value_t = 2.0)]
+        seconds: f64,
+        /// Write the screen as a PNG at the end.
+        #[arg(long)]
+        screenshot: Option<PathBuf>,
+        /// Only print the summary, not the event trace.
+        #[arg(short, long)]
+        quiet: bool,
+    },
     /// Parse every container and check that its index accounts for every byte.
     Verify {
         #[arg(required = true)]
@@ -214,6 +237,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 count += scripts(path, &out)?;
             }
             out!("exported {count} scripts from {} containers into {}", files.len(), out.display());
+        }
+        Command::Boot { game, service_menu, page, seconds, screenshot, quiet } => {
+            boot(&game, service_menu, page, seconds, screenshot.as_deref(), quiet)?
         }
         Command::Verify { paths } => return verify(&paths),
     }
@@ -463,6 +489,49 @@ fn scripts(path: &Path, out: &Path) -> Result<usize> {
         fs::write(root.join("events.txt"), events)?;
     }
     Ok(n)
+}
+
+fn boot(game: &Path, service_menu: bool, page: Option<u32>, seconds: f64, screenshot: Option<&Path>, quiet: bool) -> Result<()> {
+    use wa_engine::{Book, Engine, Trace};
+    let ini = if game.is_dir() { game.join("BOOK.INI") } else { game.to_path_buf() };
+    let book = Book::open(&ini)?;
+    let mut e = Engine::new(book);
+    if service_menu {
+        e.enable_service_menu();
+    }
+    e.vm.budget = Some(10_000_000);
+    let status = e.boot(page);
+    anyhow::ensure!(status == 0, "start page failed to load (status {status})");
+    e.run_for((seconds * 1000.0) as i64, 5);
+
+    let w = &e.world;
+    if !quiet {
+        for t in &w.trace {
+            match t {
+                Trace::PageLoaded(p) => out!("page {p} loaded"),
+                Trace::PageFreed(p) => out!("page {p} freed"),
+                Trace::Event { event, script, args } => {
+                    out!("event {} -> {} {args:?}", w.name(Tag::EVNT, *event), w.name(Tag::SCRP, *script))
+                }
+                Trace::Unhandled { id, args } => out!("  todo  {} {args:?}", w.name(Tag::EVNT, *id)),
+                Trace::Warning(m) => out!("  warning {m}"),
+                Trace::Log(m) => out!("  log {m}"),
+            }
+        }
+    }
+    out!("\nafter {seconds} s: {} frames, pages {:?}, {} sprites, {} animations, scroll {:?}",
+        w.frames, w.libraries.ids(), w.stage.sprites.len(), w.anims.list.len(), w.stage.scroll);
+    out!("not implemented yet ({} services):", w.unhandled.len());
+    for (id, n) in &w.unhandled {
+        out!("  {:#06x} {:<24} x{n}", id, w.name(Tag::EVNT, *id));
+    }
+    if let Some(path) = screenshot {
+        let (pixels, palette) = e.render();
+        let rgba: Vec<u8> = pixels.iter().flat_map(|&p| { let [r, g, b] = palette[p as usize]; [r, g, b, 255] }).collect();
+        write_png(path, 640, 480, &rgba)?;
+        out!("screenshot written to {}", path.display());
+    }
+    Ok(())
 }
 
 fn first_palette(a: &Archive) -> Option<wa_gfx::Palette> {

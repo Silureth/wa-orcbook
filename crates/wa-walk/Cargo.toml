@@ -1,0 +1,12 @@
+[package]
+name = "wa-walk"
+description = "Walk maps (WMAP) and walking (FreeWalk) of Warcraft Adventures"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"
+
+[dev-dependencies]
+wa-rsc.workspace = true

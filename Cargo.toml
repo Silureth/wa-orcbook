@@ -13,6 +13,8 @@ wa-audio = { path = "crates/wa-audio" }
 wa-gfx = { path = "crates/wa-gfx" }
 wa-anim = { path = "crates/wa-anim" }
 wa-script = { path = "crates/wa-script" }
+wa-engine = { path = "crates/wa-engine" }
+wa-walk = { path = "crates/wa-walk" }
 
 # Decoding hundreds of MB of game data is slow unoptimised; keep debug
 # builds fast enough to run the real-data tests and, later, the game.

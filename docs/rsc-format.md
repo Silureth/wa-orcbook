@@ -105,7 +105,7 @@ group × { u32 size, [u8;4] tag, pstr type_name, u32 count,
 | `CTBL` |    380 | Palette: u16 count (256), then count × RGB (770 bytes). See [graphics-format.md](graphics-format.md). |
 | `WAVE` |    319 | `ADP1` sound, IMA ADPCM. See [audio-format.md](audio-format.md). Nested `WAVE` entries are chunks of one stream. |
 | `STBL` |    197 | Shading tables (`TBL1`), used by shading sprites such as shadows. See [graphics-format.md](graphics-format.md). |
-| `WMAP` |    115 | Walk map, presumably for FreeWalk.dll. |
+| `WMAP` |    115 | Walk maps (grid of areas, depth table, portals). See [walking.md](walking.md). |
 | `VARI` |     19 | String-variable initialisers for the script memory (`{u32 0x929, u32 type, u32 count, u32 address}`); the symbol table's VARI group names the globals. |
 | `UFI1` |     12 | Unknown. |
 | `FONT` |      2 | Font. |

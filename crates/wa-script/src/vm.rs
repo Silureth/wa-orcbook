@@ -236,6 +236,11 @@ impl Vm {
         (pointer as u32).checked_sub(NATIVE_BASE).map(|a| a as i32)
     }
 
+    /// Nesting depth of event-style script runs (0 = no script running).
+    pub fn depth(&self) -> u32 {
+        self.depth
+    }
+
     pub fn sp(&self) -> i32 {
         self.sp
     }

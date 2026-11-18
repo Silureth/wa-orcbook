@@ -292,6 +292,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wa-engine"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "wa-anim",
+ "wa-gfx",
+ "wa-rsc",
+ "wa-script",
+]
+
+[[package]]
 name = "wa-gfx"
 version = "0.1.0"
 dependencies = [
@@ -323,9 +334,18 @@ dependencies = [
  "png",
  "wa-anim",
  "wa-audio",
+ "wa-engine",
  "wa-gfx",
  "wa-rsc",
  "wa-script",
+]
+
+[[package]]
+name = "wa-walk"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "wa-rsc",
 ]
 
 [[package]]

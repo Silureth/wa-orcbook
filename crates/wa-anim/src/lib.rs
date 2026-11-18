@@ -161,6 +161,8 @@ pub struct Player {
     remaining: u32,
     hold: Vec<u16>,
     current: Vec<u16>,
+    /// Last (x, y) of each sprite track (engine track fields +0xC/+0xE).
+    positions: Vec<(i16, i16)>,
     finished: bool,
 }
 
@@ -168,7 +170,7 @@ impl Player {
     pub fn new(anim: Arc<Animation>) -> Player {
         let n = anim.tracks.len();
         let remaining = anim.frames + 1;
-        Player { anim, pos: 0, remaining, hold: vec![0; n], current: vec![0; n], finished: false }
+        Player { anim, pos: 0, remaining, hold: vec![0; n], current: vec![0; n], positions: vec![(0, 0); n], finished: false }
     }
 
     pub fn is_finished(&self) -> bool {
@@ -177,6 +179,29 @@ impl Player {
 
     pub fn animation(&self) -> &Animation {
         &self.anim
+    }
+
+    /// The sprites currently shown by sprite tracks: (bitmap, x, y, layer
+    /// param). Used to move or rescale a running animation.
+    pub fn sprites(&self) -> Vec<(u16, i16, i16, u16)> {
+        self.anim
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| t.kind == TrackKind::Sprite && self.current[*i] != 0)
+            .map(|(i, t)| (self.current[i], self.positions[i].0, self.positions[i].1, t.param))
+            .collect()
+    }
+
+    /// Bitmaps of the sound tracks currently playing (for stop/suspend).
+    pub fn sounds(&self) -> Vec<(u16, u16)> {
+        self.anim
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| t.kind == TrackKind::Sound && self.current[*i] != 0)
+            .map(|(i, t)| (self.current[i], t.param))
+            .collect()
     }
 
     /// 1-based number of the frame the next [`Player::frame`] will show.
@@ -257,6 +282,7 @@ impl Player {
                     let x = self.word(self.pos)? as i16;
                     let y = self.word(self.pos + 1)? as i16;
                     self.pos += 2;
+                    self.positions[i] = (x, y);
                     let old = self.current[i];
                     if old != 0 && old != token {
                         retired.push(old);
