@@ -97,8 +97,8 @@ group × { u32 size, [u8;4] tag, pstr type_name, u32 count,
 |--------|-------:|-------|
 | `BMAP` | 31,345 | Bitmaps: raw, LZSS or sprite format. See [graphics-format.md](graphics-format.md). |
 | `ANIM` |  9,072 | Animation programs; flag-3 ones are bundles (nested directories with their frames, sounds and sub-programs). See [animation-format.md](animation-format.md). |
-| `SCRP` |  5,695 | Compiled script bytecode (Script.dll). |
-| `EVNT` |  3,260 | Event handlers. Their ids match symbol names such as `xLButtonUp` and `xAnimationEnd`. |
+| `SCRP` |  5,695 | Script bytecode plus debug info and the original source. See [script-vm.md](script-vm.md). |
+| `EVNT` |  3,260 | Event → handler script bindings (id = event id, e.g. `xAnimationEnd`). See [script-vm.md](script-vm.md). |
 | `STR ` |  2,423 | u16 length, then Windows-1252 text. |
 | `BUTN` |  1,188 | Buttons / hotspots. |
 | `DTAB` |    851 | Starts with the magic `DTAB`. |
@@ -106,7 +106,7 @@ group × { u32 size, [u8;4] tag, pstr type_name, u32 count,
 | `WAVE` |    319 | `ADP1` sound, IMA ADPCM. See [audio-format.md](audio-format.md). Nested `WAVE` entries are chunks of one stream. |
 | `STBL` |    197 | Shading tables (`TBL1`), used by shading sprites such as shadows. See [graphics-format.md](graphics-format.md). |
 | `WMAP` |    115 | Walk map, presumably for FreeWalk.dll. |
-| `VARI` |     19 | Variables. |
+| `VARI` |     19 | String-variable initialisers for the script memory (`{u32 0x929, u32 type, u32 count, u32 address}`); the symbol table's VARI group names the globals. |
 | `UFI1` |     12 | Unknown. |
 | `FONT` |      2 | Font. |
 

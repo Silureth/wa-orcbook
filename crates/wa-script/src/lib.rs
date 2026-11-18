@@ -4,9 +4,15 @@
 //! original source text it was compiled from (a small C-like language).
 //! See `docs/script-format.md`.
 
+mod debug;
+pub mod disasm;
 mod event;
+pub mod vm;
 
+pub use debug::{DebugInfo, LineRecord, Local};
+pub use disasm::{Instruction, Kind, Namer, Operand};
 pub use event::{EventBinding, Handler};
+pub use vm::{Host, Vm, Warning};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -20,23 +26,27 @@ pub enum Error {
     MissingBlock(&'static str),
     #[error("event binding is malformed")]
     BadEvent,
+    #[error("debug info is malformed")]
+    BadDebugInfo,
+    #[error("instruction at {0:#x} is truncated")]
+    BadInstruction(usize),
 }
 
 /// A compiled script with its debug info and source.
 ///
 /// ```text
 /// u32 size            = 12 + code length (bytes after this field up to the end of the code)
-/// u32 version         always 1
-/// u32 args_size       bytes of arguments (4 per int argument)
-/// u32 locals_size     bytes of local variables
+/// u32 version         always 1 (not read by the VM)
+/// u32 frame_size      bytes of arguments + locals
+/// u32 args_size       bytes of arguments (4 per parameter)
 /// code
 /// "DBG2" u32 len, debug info (line table, local names)
 /// "SRC1" u32 len, source text (Windows-1251)
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
+    pub frame_size: u32,
     pub args_size: u32,
-    pub locals_size: u32,
     pub code: Vec<u8>,
     pub debug: Vec<u8>,
     pub source: String,
@@ -52,8 +62,8 @@ impl Script {
         if version != 1 {
             return Err(Error::Version(version));
         }
-        let args_size = u32_at(8)?;
-        let locals_size = u32_at(12)?;
+        let frame_size = u32_at(8)?;
+        let args_size = u32_at(12)?;
         let code_end = 4usize.checked_add(size).ok_or(Error::Truncated)?;
         let code = bytes.get(16..code_end).ok_or(Error::Truncated)?.to_vec();
 
@@ -68,8 +78,8 @@ impl Script {
         let (debug, next) = block(code_end, b"DBG2", "DBG2")?;
         let (source, _) = block(next, b"SRC1", "SRC1")?;
         Ok(Script {
+            frame_size,
             args_size,
-            locals_size,
             code,
             debug: debug.to_vec(),
             source: decode_cp1251(source),
@@ -97,7 +107,7 @@ mod tests {
 
     pub(crate) fn build(code: &[u8], source: &str) -> Vec<u8> {
         let mut v = ((12 + code.len()) as u32).to_le_bytes().to_vec();
-        for w in [1u32, 4, 8] {
+        for w in [1u32, 8, 4] {
             v.extend(w.to_le_bytes());
         }
         v.extend(code);
@@ -113,7 +123,7 @@ mod tests {
     #[test]
     fn parses_blocks() {
         let s = Script::parse(&build(&[0x20, 0x00], "(int a)\r\nreturn;")).unwrap();
-        assert_eq!((s.args_size, s.locals_size), (4, 8));
+        assert_eq!((s.frame_size, s.args_size), (8, 4));
         assert_eq!(s.code, [0x20, 0x00]);
         assert_eq!(s.debug, [1, 2, 3]);
         assert_eq!(s.source, "(int a)\r\nreturn;");

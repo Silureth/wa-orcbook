@@ -77,8 +77,9 @@ enum Command {
         #[arg(long)]
         palette: Option<PathBuf>,
     },
-    /// Export every script's original source (one .c file each) and an
-    /// events.txt per container listing event → handler scripts.
+    /// Export every script's original source (.c), a disassembly listing
+    /// interleaved with the source (.asm), and an events.txt per container
+    /// listing event → handler scripts.
     Scripts {
         #[arg(required = true)]
         paths: Vec<PathBuf>,
@@ -410,6 +411,18 @@ fn sounds(path: &Path, out: &Path) -> Result<(usize, f64)> {
     Ok(written)
 }
 
+/// Names for script listings from the container's symbol table.
+struct SymbolNamer<'a>(&'a Archive);
+
+impl wa_script::Namer for SymbolNamer<'_> {
+    fn function(&self, id: u32) -> Option<String> {
+        self.0.symbols()?.name_of(Tag::EVNT, id).map(str::to_string)
+    }
+    fn script(&self, id: u32) -> Option<String> {
+        self.0.symbols()?.name_of(Tag::SCRP, id).map(str::to_string)
+    }
+}
+
 fn scripts(path: &Path, out: &Path) -> Result<usize> {
     use std::fmt::Write as _;
     let a = open(path)?;
@@ -426,11 +439,14 @@ fn scripts(path: &Path, out: &Path) -> Result<usize> {
             e.id,
             path.file_name().unwrap_or_default().to_string_lossy(),
             s.args_size,
-            s.locals_size,
+            s.frame_size - s.args_size,
             s.code.len()
         );
-        let file = root.join(format!("{:04x}_{}.c", e.id, sanitize(&script_name)));
-        fs::write(&file, header + &s.source)?;
+        let stem = format!("{:04x}_{}", e.id, sanitize(&script_name));
+        fs::write(root.join(format!("{stem}.c")), header + &s.source)?;
+        let namer = SymbolNamer(&a);
+        let asm = wa_script::disasm::listing(&s, &namer).with_context(|| format!("{}: SCRP {:#06x}", path.display(), e.id))?;
+        fs::write(root.join(format!("{stem}.asm")), format!("; {script_name} (SCRP {:#06x})\n{asm}", e.id))?;
         n += 1;
     }
 
