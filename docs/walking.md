@@ -9,6 +9,12 @@ FreeWalk moves the player character (one walker) around a page:
 Source: Ghidra's decompilation of `W4/FreeWalk.dll`, checked against the
 disassembly. Addresses are VAs (image base 0x10000000).
 
+Implemented in `crates/wa-walk` (`WalkMap`, `Walker`). The engine executes
+the walker's commands as bus messages and feeds it xAnimationTick and
+xAnimationEnd. A regression test boots the service menu, jumps to page 2
+and clicks the floor; Thrall walks there and the scripts receive FWDone at
+the target.
+
 - Marked **[INF]** = inferred rather than read.
 - `trunc` rounds toward zero (MSVC `_ftol`).
 - `floor` is the CRT floor.

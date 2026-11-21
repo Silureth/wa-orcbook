@@ -16,7 +16,7 @@ Builds on [animation-format.md](animation-format.md) and
 | every ≥ 10 ms | Smacker poll |
 | every 1000/FPS ms | Smacker frame → **animation tick 0x8908** → timers |
 | after a frame (or a decoded video frame) | **FlushScreen 0x891C**: render and present |
-| every pass | sound service |
+| every pass | sound service (0x9D09, refills the channel buffers; see [sound.md](sound.md)) |
 
 All messages are synchronous.
 
@@ -139,32 +139,83 @@ The equivalent full-redraw model:
 - **InitString 0x88D9 (&str, STR id):** STR is a u16 length plus 8-bit
   characters (Windows-1252), turned into a script string.
 - **SetTextAlign 0x88DD (h, v):**
-  - h: 0 left, 1 centre, 2 right;
+  - h: 0 left, 1 centre, 2 right (anything else counts as centre);
   - v: 0 multi-line word wrap, ≠ 0 a single line, cut off.
-- **UniSetFont 0x927D (UFI1 id):** load the font into slot 0 and reset its
-  colours. Result 1/0.
+- **UniSetFont 0x927D (UFI1 id):** load the font into slot 0 (64 slots;
+  a font already in another slot is shared) and reset slot 0's colour
+  overrides. Result 1, or 0 if the font is missing.
+- **UniSetTextDirection 0x9282 (d):** 2 = right to left (mirrors the
+  rectangle and swaps the bearings). Never called by the game.
+- **0x927E, 0x9280, 0x9281** (a shading table, colour overrides, filling
+  other slots) have no symbol names and are never called.
 - **UniTextOut 0x927C (sprite, string, l, t, r, b):** draw text into a raw
-  sprite (rect is sprite-local; all zero = the whole sprite).
-  - **Sprite 0** only measures.
-  - **A missing sprite** is created, sized to the text (r − l by the
-    height), and moved to (l, t).
-  - **Line breaks:** `\r` breaks the line, `\n` is ignored, and lines wrap at
-    the last space.
-  - **Escapes:** `\F<n>\` selects a font slot, `\D…\D` marks a right-to-left
-    run, `\H0\`/`\H1\` toggle hidden text.
-  - **Glyph placement:** at `(pen + a, lineTop + height + c − h)`; the pen
-    advances by `w + a + b`.
-  - **Result:** the height used.
+  sprite; the rect is sprite-local.
+
+  **Target and rectangle:**
+  - **Sprite 0** only measures. The rect becomes (l, 0, r, 0x8000), or
+    all zero if all four are zero.
+  - **A missing sprite:** measure first. If the height h ≠ 0, create a raw
+    sprite (r − l) × h (CreateSprite id, 0, w, h, 0). If l or t ≠ 0,
+    MoveSprite it by (l, t) and use (0, 0, r − l, h).
+  - **An RLE sprite** is not drawn into (result 0).
+  - **All zero** means the whole sprite; otherwise the rect is clipped to
+    the sprite, and an empty result returns 0.
+
+  **Lines.** For each line, starting with the current font (slot 0, or
+  the last `\F` switch):
+  1. **Measure:**
+     - Glyph advances add up. The line's ink bottom is the largest
+       `c + line height`.
+     - A space after a non-space records a break point (the width and ink
+       before it).
+     - `\r` ends the line; `\n` is skipped.
+     - A non-space glyph that pushes the width past r − l overflows.
+  2. **On overflow:**
+     - With a break point and multi-line mode, the line ends at the break.
+     - Otherwise it ends before the overflowing character. If that leaves
+       width 0, stop and return the height so far.
+  3. **Stop** if `y + ink bottom > b` (the result still counts this line).
+  4. **Draw:**
+     - x starts at l, `(r − w − l) / 2 + l` or `r − w`.
+     - Each glyph is drawn at `(x + a, y + line height + c − h)`, clipped to
+       the sprite; the pen advances by `w + a + b`.
+     - Only index 0 of a glyph is transparent.
+  5. **Next line:**
+     - Skip spaces, `\r` and `\n` up to where measuring stopped.
+     - y grows by the largest line height among the fonts of the characters
+       drawn, so an empty line adds nothing.
+     - Single-line mode stops after one line.
+
+  **Escapes** (the game's strings use none):
+  - `\F<n>\` switches to slot n's font.
+  - `\D\…\D\` reverses the run in place, for right-to-left text.
+  - `\H1\` … `\H0\` draws nothing but still advances the pen. Measuring
+    does not know `\H`, so it counts the marker characters as text.
+
+  **Result:** the bottom of the last line laid out (its ink bottom),
+  minus t.
+- **Character codes:** fonts are indexed by the 8-bit Windows-1252 code.
+  Strings are UTF-16, so the punctuation that Windows-1252 keeps in
+  0x80–0x9F (’ … ™ €) is mapped back to its byte. The STR data uses 0x85
+  (…) and 0x92 (’). Four strings contain a stray UTF-8 "’" (E2 80 99),
+  which comes out as three glyphs, "â€™", as it would have in 1998.
 
 **UFI1 fonts.** 12 fonts: Antiq10b and Antiq160–167 in warcr099,
-Betina24/28 in warcr102/104.
+Betina24/28 in warcr102/104. All are "AMIF1.0" with 255 glyphs (codes
+1–255) and depth −3. Play44 also reads "KARF1.0" fonts (1-bit masks or
+2-bit alpha), but the game ships none.
 
 ```
-"AMIF1.0\0"  u16 count  u8 line height  i8 depth (−3: two recolourable colours)  u8 0xFF
+"AMIF1.0\0"  u16 count  u8 line height  i8 depth  u8 0xFF
 count × { u16 code, u8 w, u8 h, i8 a, i8 b, i8 c, u8 pad, u32 size,
-          size bytes: method-4 sprite data, rows top-down }
+          size bytes: method-4 sprite tokens, uncompressed, rows top-down }
 then ~2 KB of editor metadata (ignored)
 ```
+
+- **Glyph colours:** local palettes are `[0, fill, outline]`, e.g.
+  Antiq160 is `[0, F2, F6]` and each Antiq16x has its own fill colour.
+- **Depth −3:** palette entries 1 and 2 can be overridden per slot
+  (0x9280/0x9281), which the game never does.
 
 **FONT** (two resources in warcr102) is unused by the engine.
 
@@ -199,4 +250,4 @@ such as 'ANIM' for a resource reference.
 ## Unknowns
 
 0x8907; TTAB type 66; the FONT fields; the exact rounding in scaled blits;
-fine points of UniTextOut's line breaking.
+right-to-left text output (unused).

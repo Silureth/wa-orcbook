@@ -107,7 +107,7 @@ group × { u32 size, [u8;4] tag, pstr type_name, u32 count,
 | `STBL` |    197 | Shading tables (`TBL1`), used by shading sprites such as shadows. See [graphics-format.md](graphics-format.md). |
 | `WMAP` |    115 | Walk maps (grid of areas, depth table, portals). See [walking.md](walking.md). |
 | `VARI` |     19 | String-variable initialisers for the script memory (`{u32 0x929, u32 type, u32 count, u32 address}`); the symbol table's VARI group names the globals. |
-| `UFI1` |     12 | Unknown. |
+| `UFI1` |     12 | Bitmap font ("AMIF1.0"); see `sprite-engine.md`. |
 | `FONT` |      2 | Font. |
 
 ## Prior work

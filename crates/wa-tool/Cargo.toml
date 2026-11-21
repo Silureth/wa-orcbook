@@ -16,6 +16,7 @@ wa-gfx.workspace = true
 wa-anim.workspace = true
 wa-script.workspace = true
 wa-engine.workspace = true
+wa-smk.workspace = true
 png = "0.17"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }

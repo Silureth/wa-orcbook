@@ -193,6 +193,11 @@ impl Player {
             .collect()
     }
 
+    /// Frames left (the engine's `remaining`).
+    pub fn remaining(&self) -> u32 {
+        self.remaining
+    }
+
     /// Bitmaps of the sound tracks currently playing (for stop/suspend).
     pub fn sounds(&self) -> Vec<(u16, u16)> {
         self.anim

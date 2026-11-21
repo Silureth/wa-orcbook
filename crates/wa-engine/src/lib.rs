@@ -15,13 +15,16 @@ pub mod events;
 pub mod library;
 pub mod palette;
 mod services;
+pub mod sound;
 pub mod stage;
 pub mod tables;
+pub mod text;
 pub mod timers;
+pub mod video;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use wa_rsc::Tag;
 use wa_script::{EventBinding, Host, Script, Vm, Warning};
@@ -70,6 +73,9 @@ pub mod msg {
     pub const MOUSE_OVER: u32 = 0x10;
     pub const TIMER: u32 = 0x11;
     pub const LIB_LOAD_ERROR: u32 = 0x19;
+    pub const SMACKER_START: u32 = 0x1E;
+    pub const SMACKER_END: u32 = 0x1F;
+    pub const SMACKER_FRAME: u32 = 0x20;
     /// From ckauser.dll (not shipped).
     pub const KA_GET_INI_STRING: u32 = 0x946F;
 }
@@ -109,6 +115,14 @@ pub struct World {
     pub timers: Timers,
     pub buttons: Buttons,
     pub cursor: Cursor,
+    /// Playing Smacker videos.
+    pub videos: Vec<video::Video>,
+    /// The FreeWalk walker (the player character).
+    pub walker: wa_walk::Walker,
+    /// The sound channels and mixer, shared with the audio output.
+    pub sound: Arc<Mutex<sound::Mixer>>,
+    /// Fonts and text settings.
+    pub text: text::Text,
     /// Deferred page loads (`page | 0x10000`) and frees, run when the
     /// outermost script returns.
     pub deferred: VecDeque<u32>,
@@ -291,14 +305,19 @@ impl World {
     pub fn tick(&mut self, vm: &mut Vm, now: i64) -> bool {
         self.now = now;
         self.run_timers(vm);
+        // Free-running videos are polled every pass (the engine polls
+        // every 10 ms); lockstep ones advance on the frame tick below.
+        let playing = !self.videos.is_empty();
+        self.poll_videos(vm, false);
         let period = self.frame_period();
         if now < self.last_frame + period {
-            return false;
+            return playing;
         }
         if now - self.last_frame > 2 * period {
             self.last_frame = now;
         }
         self.last_frame += period;
+        self.poll_videos(vm, true);
         self.animation_tick(vm);
         self.run_timers(vm);
         self.frames += 1;
@@ -350,8 +369,11 @@ impl World {
         self.send(vm, event, &[button, object as i32]);
     }
 
-    pub fn key(&mut self, vm: &mut Vm, event: u32, code: i32, flags: i32) {
-        self.send(vm, event, &[code, flags]);
+    /// xKeyDown/xKeyUp `{virtual key, repeat count, flags}` and xKeyChar
+    /// `{character, repeat count, flags}` (the arguments of MFC's
+    /// OnKeyDown/OnChar; flags = the high word of lParam).
+    pub fn key(&mut self, vm: &mut Vm, event: u32, code: i32, repeat: i32, flags: i32) {
+        self.send(vm, event, &[code, repeat, flags]);
     }
 
     fn update_hover(&mut self, vm: &mut Vm) {
@@ -399,6 +421,15 @@ impl Host for World {
     }
 
     fn call(&mut self, vm: &mut Vm, id: u32, args: &[i32]) -> i32 {
+        // FreeWalk listens to the animation tick and to AnimationEnd (it
+        // subscribed before any page's EVNT bindings, so it goes first).
+        match id {
+            msg::ANIMATION_TICK => self.walker_tick(vm),
+            msg::ANIMATION_END if self.walker.animation_ended(args.first().copied().unwrap_or(0) as u16) => {
+                self.walker_tick(vm);
+            }
+            _ => {}
+        }
         if let Some(script) = self.events.handler(id, args) {
             // Arguments declared as pointers (type bit 0x40) arrive as
             // native pointers and become script addresses for the handler.
@@ -450,6 +481,10 @@ impl Engine {
                 timers: Timers::default(),
                 buttons: Buttons::new(),
                 cursor: Cursor { shown: true, ..Cursor::default() },
+                videos: Vec::new(),
+                walker: wa_walk::Walker::default(),
+                text: text::Text::default(),
+                sound: Arc::default(),
                 deferred: VecDeque::new(),
                 now: 0,
                 last_frame: 0,
@@ -503,6 +538,16 @@ impl Engine {
         while self.world.now < end && !self.world.exit {
             let t = self.world.now + step;
             self.tick(t);
+        }
+    }
+
+    /// [`Engine::run_for`], capturing the audio as it goes.
+    pub fn run_for_capturing(&mut self, ms: i64, step: i64, capture: &mut sound::Capture) {
+        let end = self.world.now + ms;
+        while self.world.now < end && !self.world.exit {
+            let t = self.world.now + step;
+            self.tick(t);
+            capture.pull(&self.world);
         }
     }
 

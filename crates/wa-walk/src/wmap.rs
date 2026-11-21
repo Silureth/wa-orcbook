@@ -147,6 +147,43 @@ impl WalkMap {
         Ok(map)
     }
 
+    /// The walker's state before any FWSetMap (FreeWalk constructor): no
+    /// grid (everything walkable, area 0), cell 10, depth rows y 480/200
+    /// with z-layer 10/100 and scale 100/100.
+    pub fn empty() -> WalkMap {
+        WalkMap {
+            version: 10001,
+            portals: Vec::new(),
+            header: [90, 15, 10, 5],
+            cell: 10,
+            depth: vec![(480, 10, 100), (200, 100, 100)],
+            width: 0,
+            height: 0,
+            cells: Vec::new(),
+        }
+    }
+
+    pub fn has_grid(&self) -> bool {
+        self.width > 0
+    }
+
+    /// The pathfinder's area test on a grid cell (FreeWalk 0x10004F90).
+    pub fn area_cell(&self, gx: i32, gy: i32) -> i8 {
+        if !self.has_grid() {
+            return 0;
+        }
+        if gx < 0 || gx as usize >= self.width || gy < 0 || self.baseline() - self.cell * gy < 0 {
+            return 0;
+        }
+        if !self.row_valid(gy) {
+            return -1;
+        }
+        match self.value(gx, gy) {
+            0 => -1,
+            v => v as i8,
+        }
+    }
+
     /// Version 10000 maps store bit masks where a set bit means "not in
     /// this area". Convert to area ids like the engine does.
     fn convert_old_cells(&mut self) {
@@ -199,6 +236,9 @@ impl WalkMap {
     /// FWGetArea: 0 = off the grid or above the horizon, −1 = blocked,
     /// otherwise the area id.
     pub fn area(&self, x: i32, y: i32) -> i32 {
+        if !self.has_grid() {
+            return 0;
+        }
         let (gx, gy) = self.cell_of(x as f32, y as f32);
         if gx < 0 || gx as usize >= self.width || gy < 0 || !self.row_valid(gy) {
             return 0;
@@ -212,21 +252,15 @@ impl WalkMap {
     /// The pathfinder's area test (FreeWalk 0x10004F90).
     pub fn area_char(&self, x: f32, y: f32) -> i8 {
         let (gx, gy) = self.cell_of(x, y);
-        if gx < 0 || gx as usize >= self.width || gy < 0 || self.baseline() - self.cell * gy < 0 {
-            return 0;
-        }
-        if !self.row_valid(gy) {
-            return -1;
-        }
-        match self.value(gx, gy) {
-            0 => -1,
-            v => v as i8,
-        }
+        self.area_cell(gx, gy)
     }
 
     /// 1 = walkable, 0 = blocked (or above the horizon but on screen),
     /// −1 = off the map (FreeWalk 0x10002830).
     pub fn walkable(&self, gx: i32, gy: i32) -> i32 {
+        if !self.has_grid() {
+            return 1;
+        }
         if gx < 0 || gx as usize >= self.width || gy < 0 || self.baseline() - self.cell * gy < 0 {
             return -1;
         }

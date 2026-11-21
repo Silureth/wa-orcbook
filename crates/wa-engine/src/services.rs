@@ -316,6 +316,40 @@ impl World {
                 self.log(format!("DebugTrace: {}", printf(&text, &args[1.min(args.len())..])));
                 0
             }
+            // ---- sound (SoundExt)
+            0x9D0A => {
+                self.play_sound(a(0) as u16, a(1) as u16);
+                0
+            }
+            0x9D0B => {
+                self.mixer().stop(a(0) as u16, a(1) as usize);
+                0
+            }
+            0x88EE => {
+                self.mixer().set_volume(a(0) as usize, a(1));
+                0
+            }
+            0x9D0C => {
+                self.mixer().suspend(a(0) as usize, a(1) != 0);
+                0
+            }
+            // The buffer pump (play44 sends it every pass) and the driver query.
+            0x9D09 | 0x9D0D => 0,
+
+            0x88DD => {
+                self.text.align = a(0);
+                self.text.multiline = a(1) == 0;
+                1
+            }
+            0x927C => {
+                let text = vm.strings.get(a(1)).map(<[u16]>::to_vec).unwrap_or_default();
+                self.uni_text_out(a(0) as u16, &text, (a(2), a(3), a(4), a(5)))
+            }
+            0x927D => self.uni_set_font(a(0) as u16),
+            0x9282 => {
+                self.text.direction = a(0);
+                1
+            }
             msg::KA_GET_INI_STRING => self.ka_get_ini_string(vm, args),
 
             // ---- misc
@@ -342,9 +376,112 @@ impl World {
                 _ => 0,
             },
             0x88D3 | 0x88D4 => self.save_or_load(vm, id == 0x88D3, args),
+
+            // ---- FreeWalk
+            0x8CA3 => {
+                if let Some(m) = self.libraries.bytes(Tag::WMAP, a(0) as u16).and_then(|b| wa_walk::WalkMap::parse(b).ok()) {
+                    self.walker.set_map(m);
+                }
+                0
+            }
+            0x8CA4 => {
+                self.walker.set_anim(a(0), a(1) as u16, a(2), a(3), a(4));
+                0
+            }
+            0x8CA5 => {
+                self.walker.set_step_size(a(0), a(1), a(2));
+                0
+            }
+            0x8CA6 => {
+                self.walker.set_max_slide(a(0), a(1));
+                0
+            }
+            0x8CA7 => {
+                let mut cmds = Vec::new();
+                self.walker.finish(&mut cmds);
+                self.walker_commands(vm, cmds);
+                0
+            }
+            0x8CA8 => self.walker.scale_at(a(0)),
+            0x8CA9 => self.walker.zlayer_at(a(0)),
+            0x8CAA => {
+                self.walker.set_start_point(a(0), a(1));
+                0
+            }
+            0x8CAB => {
+                self.walker.pose = a(0);
+                0
+            }
+            0x8CAC => {
+                let mut cmds = Vec::new();
+                self.walker.walk_to(a(0), a(1), a(2), a(3), &mut cmds);
+                self.walker_commands(vm, cmds);
+                0
+            }
+            0x8CAE => {
+                write_ptr(vm, a(0), self.walker.pos.0);
+                write_ptr(vm, a(1), self.walker.pos.1);
+                write_ptr(vm, a(2), self.walker.pose);
+                self.walker.walking as i32
+            }
+            0x8CAF => self.walker.map.area(a(0), a(1)),
+            0x8CB0 => {
+                self.walker.suspended = a(0) != 0;
+                0
+            }
+            0x8CB1 => {
+                let mut cmds = Vec::new();
+                self.walker.skip_to_end(&mut cmds);
+                self.walker_commands(vm, cmds);
+                0
+            }
+
+            // ---- Smacker video
+            0x88F4 => self.smacker_start(vm, a(0) as u32, a(1), a(2), a(4)),
+            0x88F5 => {
+                self.smacker_stop(a(0) as u32);
+                0
+            }
+            0x88F6 => {
+                self.smacker_suspend(a(0) as u32, a(1) != 0);
+                0
+            }
             _ => return None,
         };
         Some(r)
+    }
+
+    /// xAnimationTick for the walker: play its next node.
+    pub(crate) fn walker_tick(&mut self, vm: &mut Vm) {
+        let mut cmds = Vec::new();
+        self.walker.tick(&mut cmds);
+        self.walker_commands(vm, cmds);
+    }
+
+    /// Execute what the walker asks for, as FreeWalk's bus messages.
+    fn walker_commands(&mut self, vm: &mut Vm, cmds: Vec<wa_walk::Command>) {
+        use wa_walk::Command as C;
+        for c in cmds {
+            match c {
+                C::Start { anim, x, y, z } => {
+                    self.start_animation(vm, anim as u32, x, y, z, 0);
+                }
+                C::Move { anim, dx, dy, dz } => self.move_animation(anim as u32, dx, dy, dz),
+                C::Scale { anim, scale, px, py } => self.scale_animation(anim as u32, scale, px, py),
+                C::Stop { anim } => {
+                    self.stop_animation(anim as u32);
+                }
+                C::Done { x, y, ax, ay, pose, scale, z } => {
+                    self.send(vm, 0x12, &[x, y, ax, ay, pose, scale, z]);
+                }
+                C::SkipCustom { anim } => {
+                    self.send(vm, 0x13, &[anim as i32]);
+                }
+                C::AreaChanged { area } => {
+                    self.send(vm, 0x14, &[area]);
+                }
+            }
+        }
     }
 
     /// LoadLibrary(page, mode).

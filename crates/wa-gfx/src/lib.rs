@@ -5,11 +5,13 @@
 //! in the game data. See `docs/graphics-format.md`.
 
 mod bitmap;
+mod font;
 pub mod lzss;
 mod palette;
 mod shading;
 
 pub use bitmap::{Bitmap, BitmapHeader, Method, SHOW_THROUGH, TRANSPARENT, is_drawn};
+pub use font::{Font, Glyph};
 pub use palette::Palette;
 pub use shading::{ShadingTable, shading_slot};
 
@@ -33,6 +35,8 @@ pub enum Error {
     BadSprite(&'static str),
     #[error("palette is malformed")]
     BadPalette,
+    #[error("font is malformed: {0}")]
+    BadFont(&'static str),
     #[error("shading table is malformed")]
     BadShadingTable,
 }

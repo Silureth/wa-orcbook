@@ -179,9 +179,15 @@ impl Stage {
         self.insert(Sprite { id, group: 0, layer: 0, x: 0, y: 0, w, h, pixels: px });
     }
 
+    /// 0x8947: the sprite scripts mean by a bare id (the first with that
+    /// id in a hi16 = 0 group).
+    pub fn find(&self, id: u16) -> Option<usize> {
+        self.sprites.iter().position(|s| s.id == id && s.group >> 16 == 0)
+    }
+
     /// GetSpriteSize from a live sprite (unscaled size).
     pub fn size_of(&self, id: u16) -> Option<(i32, i32)> {
-        self.sprites.iter().find(|s| s.id == id && s.group >> 16 == 0).map(|s| (s.pixels.width, s.pixels.height))
+        self.find(id).map(|i| (self.sprites[i].pixels.width, self.sprites[i].pixels.height))
     }
 
     /// 0x8945: the topmost sprite with a non-zero pixel at a world point,

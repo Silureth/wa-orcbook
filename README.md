@@ -17,18 +17,46 @@ game folder; the engine reads its `W4/` directory.
 | 3 | Palettes and bitmaps (`CTBL`, `BMAP`) | ✅ done, all 125,189 bitmaps decode |
 | 4 | Animations (`ANIM`) and shading (`STBL`) | ✅ done, all 9,339 animations play; `wa-tool anim` renders them |
 | 5 | Script VM (`SCRP`, `EVNT`) | ✅ VM done: all 5,695 scripts decode and run (engine functions still stubbed); original sources exported |
-| 6 | Playable scenes, walking, cutscenes, saves | in progress: boots into the game headless; the service menu renders; next: Smacker video, text, walking, sound, a window |
+| 6 | Playable scenes, walking, cutscenes, saves | in progress: `orcbook` plays the game in a window with mouse, keyboard and sound; Thrall walks, text, music and cutscenes work; next: playing through and fixing what breaks, saves |
+
+## Playing
+
+```sh
+cargo run --release -p orcbook -- /path/to/game        # the folder holding BOOK.INI and W4/
+cargo run --release -p orcbook -- .. --window --scale 3
+cargo run --release -p orcbook -- .. --service-menu    # the developers' launcher
+```
+
+- **Fullscreen or windowed:** fullscreen unless BOOK.INI says
+  `RunInWindow=1`; `--window` / `--fullscreen` override. F11 or Alt+Enter
+  toggles.
+- **Scaling:** the picture keeps its 4:3 shape, at whole multiples when it
+  fits.
+- **Quitting:** closing the window asks the game first, as Alt+F4 did; a
+  second close within a second quits regardless.
+- **Sound:**
+  - **Windows and macOS:** the default output device, through cpal.
+  - **Linux:** PulseAudio, or PipeWire's PulseAudio service, through a
+    pure-Rust client, so building needs no system packages.
+  - `--mute` turns sound off.
+- **Linux display:** Wayland or X11. The X11 path needs
+  `libxkbcommon-x11` at run time; desktops have it.
+- **WSLg:** the player finds WSLg's Wayland socket even without
+  `/run/user`. It also turns off its own window decorations there, because
+  WSLg's compositor crashes on them.
 
 ## Layout
 
 - `crates/wa-rsc`: library for reading `.rsc` containers.
 - `crates/wa-audio`: ADP1 (IMA ADPCM) decoder and WAV writer.
-- `crates/wa-gfx`: palette, LZSS and bitmap/sprite decoding.
+- `crates/wa-gfx`: palette, LZSS, bitmap/sprite decoding and UFI1 fonts.
 - `crates/wa-anim`: animation track programs and a player that mirrors the engine.
 - `crates/wa-script`: scripts (with their embedded source), event bindings, disassembler and the VM.
 - `crates/wa-engine`: the engine: BOOK.INI, pages, event bus, timers, input, buttons, palette, stage, animations, services.
-- `crates/wa-walk`: walk maps (the FreeWalk walker comes next).
+- `crates/wa-walk`: walk maps and the FreeWalk walker (pathfinding, 8-direction walking, portals).
+- `crates/wa-smk`: Smacker video (SMK2/SMK4) and Bink audio decoder for the cutscenes.
 - `crates/wa-tool`: command-line inspector and extractor.
+- `crates/orcbook`: the player: window (winit + softbuffer), input, sound output.
 - `docs/rsc-format.md`: the container format, byte by byte.
 - `docs/audio-format.md`: the ADP1 sound format and its quirks.
 - `docs/graphics-format.md`: palettes, bitmaps, LZSS, sprites and shading tables.
@@ -36,6 +64,8 @@ game folder; the engine reads its `W4/` directory.
 - `docs/engine-api.md`: the engine's script functions (translated from the original Russian notes).
 - `docs/script-vm.md`: script format, instruction set, VM semantics and events.
 - `docs/engine-core.md`, `docs/sprite-engine.md`, `docs/walking.md`: the engine's services (from the original DLLs).
+- `docs/smacker.md`: the cutscene video and audio formats.
+- `docs/sound.md`: the six sound channels, volume, and how animations and cutscenes feed the mixer.
 
 ## Usage
 
@@ -54,6 +84,10 @@ $T images  ../W4/Warcr211 --palette ../W4/Warcr001/Warcr001.rsc   # shared sprit
 $T anim    ../W4/Warcr001/Warcr001.rsc 0922 --background 1060      # play an animation → frames + anim.png
 $T scripts ../W4 -o out/scripts        # original script sources (.c) + listings (.asm) + events.txt
 $T boot .. [--service-menu] [--page N] [--seconds S] [--screenshot out.png] [-q]   # headless boot
+$T boot .. --service-menu --click 88,160,1 --click 470,420,15 --shot 16 --seconds 24 --screenshot out/end.png   # page 2, walk
+$T boot .. --service-menu --click 88,160,1 --move 500,300,15 --key 32,15.5 --seconds 16 --screenshot out/text.png   # hover a hotspot, pause (space)
+$T boot .. --seconds 90 --wav out/intro.wav   # record what the game plays (here the intro cutscene)
+$T smk ../W4/Cut_Scenes/Mix_complete01.smk --png-every 100 --wav intro.wav     # decode a cutscene
 ```
 
 ## Tests

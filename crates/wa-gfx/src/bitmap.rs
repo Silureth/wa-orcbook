@@ -145,7 +145,7 @@ fn flip_rows<T: Clone>(data: &[T], width: usize) -> Vec<T> {
 }
 
 /// Expand the sprite row format into bottom-up pixels.
-fn decode_sprite(data: &[u8], w: usize, h: usize) -> Result<Vec<u8>> {
+pub(crate) fn decode_sprite(data: &[u8], w: usize, h: usize) -> Result<Vec<u8>> {
     let bad = Error::BadSprite;
     let mut pixels = vec![TRANSPARENT; w * h];
     if h == 0 {

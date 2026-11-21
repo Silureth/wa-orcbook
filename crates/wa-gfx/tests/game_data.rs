@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use wa_gfx::{Bitmap, Method, Palette, ShadingTable};
+use wa_gfx::{Bitmap, Font, Method, Palette, ShadingTable};
 use wa_rsc::{Archive, Tag};
 
 fn data_dir() -> Option<PathBuf> {
@@ -19,7 +19,7 @@ fn every_bitmap_and_palette_decodes() {
         eprintln!("game data not found; skipping");
         return;
     };
-    let (mut palettes, mut tables, mut counts) = (0, 0, [0usize; 3]);
+    let (mut palettes, mut tables, mut fonts, mut counts) = (0, 0, 0, [0usize; 3]);
     for sub in std::fs::read_dir(&dir).unwrap().flatten().filter(|d| d.path().is_dir()) {
         for f in std::fs::read_dir(sub.path()).unwrap().flatten() {
             let path = f.path();
@@ -38,6 +38,11 @@ fn every_bitmap_and_palette_decodes() {
                         assert_eq!(t.rows(), 1 << t.shift);
                         tables += 1;
                     }
+                    Tag::UFI1 => {
+                        let f = Font::parse(a.bytes(e)).unwrap_or_else(|err| panic!("{} {p}: {err}", path.display()));
+                        assert_eq!((f.len(), f.depth), (255, -3));
+                        fonts += 1;
+                    }
                     Tag::BMAP => {
                         let bm = Bitmap::decode(a.bytes(e)).unwrap_or_else(|err| panic!("{} {p}: {err}", path.display()));
                         assert_eq!(bm.pixels.len(), bm.width * bm.height);
@@ -52,8 +57,9 @@ fn every_bitmap_and_palette_decodes() {
             }
         }
     }
-    eprintln!("{palettes} palettes, {tables} shading tables; bitmaps: {} raw, {} sprite, {} lzss", counts[0], counts[1], counts[2]);
+    eprintln!("{palettes} palettes, {tables} shading tables, {fonts} fonts; bitmaps: {} raw, {} sprite, {} lzss", counts[0], counts[1], counts[2]);
     assert_eq!(palettes, 380);
     assert_eq!(tables, 197);
+    assert_eq!(fonts, 12);
     assert_eq!(counts.iter().sum::<usize>(), 125_189);
 }

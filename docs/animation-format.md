@@ -37,7 +37,7 @@ counter is 0 reads its next token, in track order. Tokens:
 | kind | name | value |
 |---|---|---|
 | 1 | event | event/script id, posted with (animation id, 1-based frame number). Some match `EVNT` resources; most are small custom codes (0x65…) handled by scripts |
-| 2 | sound | `WAVE` id, played (message `0x9D0A`) with the track's `param`; stopped (`0x9D0B`) when the animation ends |
+| 2 | sound | `WAVE` id, played (message `0x9D0A`) on SoundExt channel `param`; stopped (`0x9D0B`) when the animation ends. See [sound.md](sound.md) |
 | 3 | reference | id of an animation to start at this animation's offsets. It is looked up **first among the bundle's own `ANIM` entries** (273 of 357), then top-level ones |
 | 4 | sprite | `BMAP` id followed by `i16 x, i16 y` (top-left corner, y downward). 0 removes the sprite. `param` = layer |
 
@@ -63,8 +63,19 @@ passes over **all** running animations:
      (Arg1 = id, Arg2 = 1 if started by a reference track);
    - otherwise peek at the tokens about to be read: post events (kind 1)
      and start sub-animations (kind 3). New animations join this same tick.
-2. **Frame pass**: `remaining −= 1`, then read the tokens: play sounds;
-   draw or move sprites. A sprite track that changes bitmap or reads 0
+2. **Frame pass**:
+   - **Killed animations:** one with `remaining == 0` (killed during this
+     tick) is removed and its sprites cleared right here, at its place in
+     the list.
+   - **Restarts:** an animation that restarts itself (StartAnimation on
+     its own handle from one of its events) is therefore cleared before
+     its replacement, which sits later in the list, draws its first frame.
+     Clearing it on the next tick instead would remove the sprites the
+     replacement had taken over: Thrall's body vanished during lip-sync.
+   - **Ordering:** in both passes the kill check comes before the
+     suspended check.
+   - Otherwise: `remaining −= 1`, then read the tokens: play sounds;
+     draw or move sprites. A sprite track that changes bitmap or reads 0
    retires its old bitmap, which is cleared unless another track drew that
    same bitmap this frame.
 
@@ -92,7 +103,6 @@ The engine's frame rate is `FPS=8` in `book.ini`.
 
 - Exactly what an event token posts, beyond the EVNT/script id, and how
   scripts receive it. That's for the script VM.
-- The sound track's `param` (channel or volume?).
 - The u32 header field the engine ignores. It equals the data size in 958
   of 4,286 top-level animations.
 - `warcr212` ANIM 0x80EA carries 159 stream words that are never read.

@@ -137,6 +137,38 @@ enum Command {
         /// Only print the summary, not the event trace.
         #[arg(short, long)]
         quiet: bool,
+        /// Left-click at screen x,y at time t seconds ("x,y,t"); repeatable.
+        #[arg(long)]
+        click: Vec<String>,
+        /// Move the mouse to screen x,y at time t seconds ("x,y,t"); repeatable.
+        #[arg(long = "move")]
+        moves: Vec<String>,
+        /// Press and release a key at time t seconds ("code,t": a virtual
+        /// key code, which for letters, digits and space is the character);
+        /// repeatable.
+        #[arg(long = "key")]
+        keys: Vec<String>,
+        /// Record what the game plays (the mixer output, 44.1 kHz stereo)
+        /// into this WAV file.
+        #[arg(long)]
+        wav: Option<PathBuf>,
+        /// Also write a screenshot at time t seconds (into the screenshot's
+        /// folder, as shot_<t>.png); repeatable.
+        #[arg(long)]
+        shot: Vec<f64>,
+    },
+    /// Decode a Smacker cutscene: print its header and check every frame;
+    /// with --png, write frames as PNG.
+    Smk {
+        file: PathBuf,
+        /// Write every Nth frame as PNG (0 = none).
+        #[arg(long, default_value_t = 0)]
+        png_every: usize,
+        /// Decode the audio track to a WAV file.
+        #[arg(long)]
+        wav: Option<PathBuf>,
+        #[arg(short, long, default_value = "out/smk")]
+        out: PathBuf,
     },
     /// Parse every container and check that its index accounts for every byte.
     Verify {
@@ -238,9 +270,27 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
             out!("exported {count} scripts from {} containers into {}", files.len(), out.display());
         }
-        Command::Boot { game, service_menu, page, seconds, screenshot, quiet } => {
-            boot(&game, service_menu, page, seconds, screenshot.as_deref(), quiet)?
+        Command::Boot { game, service_menu, page, seconds, screenshot, quiet, click, moves, keys, shot, wav } => {
+            let points = |list: &[String], what: &str| {
+                list.iter()
+                    .map(|c| {
+                        let v: Vec<f64> = c.split(',').map(|p| p.trim().parse()).collect::<std::result::Result<_, _>>()?;
+                        anyhow::ensure!(v.len() == 3, "--{what} expects x,y,t");
+                        Ok((v[0] as i32, v[1] as i32, v[2]))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            };
+            let keys = keys
+                .iter()
+                .map(|k| {
+                    let (code, t) = k.split_once(',').ok_or_else(|| anyhow::anyhow!("--key expects code,t"))?;
+                    Ok((code.trim().parse()?, t.trim().parse()?))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let input = Input { clicks: points(&click, "click")?, moves: points(&moves, "move")?, keys, shots: shot, wav };
+            boot(&game, service_menu, page, seconds, screenshot.as_deref(), quiet, &input)?
         }
+        Command::Smk { file, png_every, wav, out } => smk(&file, png_every, wav.as_deref(), &out)?,
         Command::Verify { paths } => return verify(&paths),
     }
     Ok(ExitCode::SUCCESS)
@@ -491,7 +541,16 @@ fn scripts(path: &Path, out: &Path) -> Result<usize> {
     Ok(n)
 }
 
-fn boot(game: &Path, service_menu: bool, page: Option<u32>, seconds: f64, screenshot: Option<&Path>, quiet: bool) -> Result<()> {
+/// Simulated input for `boot`: (x, y, seconds) points and screenshot times.
+struct Input {
+    clicks: Vec<(i32, i32, f64)>,
+    moves: Vec<(i32, i32, f64)>,
+    keys: Vec<(i32, f64)>,
+    shots: Vec<f64>,
+    wav: Option<PathBuf>,
+}
+
+fn boot(game: &Path, service_menu: bool, page: Option<u32>, seconds: f64, screenshot: Option<&Path>, quiet: bool, input: &Input) -> Result<()> {
     use wa_engine::{Book, Engine, Trace};
     let ini = if game.is_dir() { game.join("BOOK.INI") } else { game.to_path_buf() };
     let book = Book::open(&ini)?;
@@ -500,9 +559,58 @@ fn boot(game: &Path, service_menu: bool, page: Option<u32>, seconds: f64, screen
         e.enable_service_menu();
     }
     e.vm.budget = Some(10_000_000);
+    let mut capture = input.wav.as_ref().map(|_| wa_engine::sound::Capture::new(44_100, 0));
     let status = e.boot(page);
     anyhow::ensure!(status == 0, "start page failed to load (status {status})");
-    e.run_for((seconds * 1000.0) as i64, 5);
+    let mut run = |e: &mut Engine, ms: i64, step: i64| match capture.as_mut() {
+        Some(c) => e.run_for_capturing(ms, step, c),
+        None => e.run_for(ms, step),
+    };
+    let shot_dir = screenshot.and_then(|p| p.parent()).unwrap_or(Path::new(".")).to_path_buf();
+    let save = |e: &Engine, path: &Path| -> Result<()> {
+        let (pixels, palette) = e.render();
+        let rgba: Vec<u8> = pixels.iter().flat_map(|&p| { let [r, g, b] = palette[p as usize]; [r, g, b, 255] }).collect();
+        write_png(path, 640, 480, &rgba)
+    };
+    // Timeline of input and screenshots.
+    enum Ev { Click(i32, i32), Move(i32, i32), Key(i32), Shot(f64) }
+    let ms = |t: f64| (t * 1000.0) as i64;
+    let mut timeline: Vec<(i64, Ev)> = input.clicks.iter().map(|&(x, y, t)| (ms(t), Ev::Click(x, y))).collect();
+    timeline.extend(input.moves.iter().map(|&(x, y, t)| (ms(t), Ev::Move(x, y))));
+    timeline.extend(input.keys.iter().map(|&(k, t)| (ms(t), Ev::Key(k))));
+    timeline.extend(input.shots.iter().map(|&t| (ms(t), Ev::Shot(t))));
+    timeline.sort_by_key(|(t, _)| *t);
+    for (t, ev) in timeline {
+        let now = e.world.now;
+        if t > now {
+            run(&mut e, t - now, 5);
+        }
+        match ev {
+            Ev::Click(x, y) => {
+                let wa_engine::Engine { vm, world } = &mut e;
+                world.mouse_move(vm, x, y);
+                world.mouse_button(vm, x, y, false, true);
+                world.mouse_button(vm, x, y, false, false);
+            }
+            Ev::Key(code) => {
+                use wa_engine::msg;
+                let wa_engine::Engine { vm, world } = &mut e;
+                world.key(vm, msg::KEY_DOWN, code, 1, 0);
+                world.key(vm, msg::KEY_CHAR, code, 1, 0);
+                world.key(vm, msg::KEY_UP, code, 1, 0);
+            }
+            Ev::Move(x, y) => {
+                let wa_engine::Engine { vm, world } = &mut e;
+                world.mouse_move(vm, x, y);
+            }
+            Ev::Shot(s) => save(&e, &shot_dir.join(format!("shot_{s}.png")))?,
+        }
+    }
+    let end = (seconds * 1000.0) as i64;
+    if end > e.world.now {
+        let left = end - e.world.now;
+        run(&mut e, left, 5);
+    }
 
     let w = &e.world;
     if !quiet {
@@ -521,15 +629,78 @@ fn boot(game: &Path, service_menu: bool, page: Option<u32>, seconds: f64, screen
     }
     out!("\nafter {seconds} s: {} frames, pages {:?}, {} sprites, {} animations, scroll {:?}",
         w.frames, w.libraries.ids(), w.stage.sprites.len(), w.anims.list.len(), w.stage.scroll);
+    out!("cursor {:?}; walker at {:?} pose {} area {} walking {}", w.cursor, w.walker.pos, w.walker.pose, w.walker.area, w.walker.walking);
     out!("not implemented yet ({} services):", w.unhandled.len());
     for (id, n) in &w.unhandled {
         out!("  {:#06x} {:<24} x{n}", id, w.name(Tag::EVNT, *id));
     }
     if let Some(path) = screenshot {
-        let (pixels, palette) = e.render();
-        let rgba: Vec<u8> = pixels.iter().flat_map(|&p| { let [r, g, b] = palette[p as usize]; [r, g, b, 255] }).collect();
-        write_png(path, 640, 480, &rgba)?;
+        save(&e, path)?;
         out!("screenshot written to {}", path.display());
+    }
+    if let (Some(path), Some(c)) = (&input.wav, capture.as_ref()) {
+        let samples: Vec<i16> = c.samples.iter().map(|&x| (x * 32767.0).round() as i16).collect();
+        let peak = c.samples.iter().fold(0f32, |m, &x| m.max(x.abs()));
+        let pcm = wa_audio::Pcm { sample_rate: c.rate, channels: 2, samples };
+        wa_audio::write_wav(std::io::BufWriter::new(fs::File::create(path)?), &pcm)?;
+        out!("audio: {:.1} s, peak {peak:.2}, written to {}", pcm.duration_secs(), path.display());
+    }
+    Ok(())
+}
+
+fn smk(file: &Path, png_every: usize, wav: Option<&Path>, out: &Path) -> Result<()> {
+    let data = fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    let s = std::sync::Arc::new(wa_smk::Smacker::parse(data)?);
+    let h = &s.header;
+    out!("SMK{} {}x{} {} frames at {:.2} fps, flags {:#x}", h.version, h.width, h.height, h.frames, h.fps(), h.flags);
+    for t in s.audio_tracks() {
+        out!("  audio track {}: {} Hz, {}, {}{}{}", t.index, t.rate, if t.stereo { "stereo" } else { "mono" },
+            if t.sixteen_bit { "16-bit" } else { "8-bit" },
+            if t.bink_dct { ", Bink audio (DCT)" } else if t.bink_rdft { ", Bink audio (RDFT)" } else if t.compressed { ", Smacker DPCM" } else { "" },
+            "");
+    }
+    let track = s.audio_tracks().into_iter().find(|t| t.bink_dct);
+    let mut bink = track.map(|t| wa_smk::bink::BinkAudio::new(t.rate, if t.stereo { 2 } else { 1 }));
+    let mut samples: Vec<f32> = Vec::new();
+    let (mut size_ok, mut size_bad) = (0, 0);
+    let mut d = s.decoder();
+    let (mut n, mut worst, mut audio_bytes) = (0, 0isize, 0usize);
+    if png_every > 0 {
+        fs::create_dir_all(out)?;
+    }
+    while let Some(f) = d.next_frame()? {
+        worst = worst.max(f.video_bits_left.abs());
+        audio_bytes += f.audio.iter().map(|(_, a)| a.len()).sum::<usize>();
+        if let (Some(b), Some(t)) = (bink.as_mut(), track) {
+            for (_, chunk) in f.audio.iter().filter(|(i, _)| *i == t.index) {
+                let pcm = b.decode_chunk(chunk).with_context(|| format!("audio in frame {}", f.index))?;
+                let reported = u32::from_le_bytes(chunk[..4].try_into().unwrap()) as usize;
+                if reported == pcm.len() * 2 { size_ok += 1 } else { size_bad += 1 }
+                samples.extend(pcm);
+            }
+        }
+        if png_every > 0 && f.index % png_every == 0 {
+            let rgba: Vec<u8> = d.pixels.iter().flat_map(|&p| { let [r, g, b] = d.palette[p as usize]; [r, g, b, 255] }).collect();
+            write_png(&out.join(format!("frame_{:05}.png", f.index)), h.width, h.height, &rgba)?;
+        }
+        n += 1;
+    }
+    out!("decoded {n} frames; max unread video bits in a frame: {worst}; audio data: {audio_bytes} bytes");
+    if let Some(t) = track {
+        let peak = samples.iter().fold(0f32, |m, &v| m.max(v.abs()));
+        let rms = (samples.iter().map(|&v| (v * v) as f64).sum::<f64>() / samples.len().max(1) as f64).sqrt();
+        let clipped = samples.iter().filter(|v| v.abs() > 1.0).count();
+        out!("audio: {} samples/channel ({:.1} s), chunk sizes match {size_ok}/{}, peak {peak:.3}, rms {rms:.4}, clipped {clipped}",
+            samples.len() / 2, samples.len() as f64 / 2.0 / t.rate as f64, size_ok + size_bad);
+        if let Some(path) = wav {
+            let pcm = wa_audio::Pcm {
+                sample_rate: t.rate,
+                channels: if t.stereo { 2 } else { 1 },
+                samples: samples.iter().map(|&v| (v * 32767.0).clamp(-32768.0, 32767.0) as i16).collect(),
+            };
+            wa_audio::write_wav(std::io::BufWriter::new(fs::File::create(path)?), &pcm)?;
+            out!("wav written to {}", path.display());
+        }
     }
     Ok(())
 }

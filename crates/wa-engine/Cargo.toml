@@ -11,3 +11,6 @@ wa-rsc.workspace = true
 wa-script.workspace = true
 wa-gfx.workspace = true
 wa-anim.workspace = true
+wa-audio.workspace = true
+wa-smk.workspace = true
+wa-walk.workspace = true

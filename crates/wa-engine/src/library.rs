@@ -72,6 +72,22 @@ impl Libraries {
         }
     }
 
+    /// Like [`Libraries::find`], but inside an animation bundle return every
+    /// entry with the id: the chunks of a streamed `WAVE` share one id.
+    pub fn find_chunks(&self, tag: Tag, id: u16) -> Option<(&Library, Vec<&Entry>)> {
+        self.loaded.iter().rev().filter(|l| l.enabled).find_map(|l| {
+            let root = l.archive.root();
+            if let Some(e) = root.get(tag, id) {
+                return Some((l, vec![e]));
+            }
+            root.sections.iter().flat_map(|s| &s.entries).find_map(|e| {
+                let chunks: Vec<&Entry> =
+                    e.nested.as_ref()?.section(tag)?.entries.iter().filter(|c| c.id == id).collect();
+                (!chunks.is_empty()).then_some((l, chunks))
+            })
+        })
+    }
+
     pub fn bytes(&self, tag: Tag, id: u16) -> Option<&[u8]> {
         self.find(tag, id).map(|(l, e)| l.archive.bytes(e))
     }

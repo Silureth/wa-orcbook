@@ -93,9 +93,29 @@ impl World {
         any
     }
 
+    /// SuspendAnimation: also pauses the channels of its sound tracks
+    /// (0x9D0C).
     pub fn suspend_animation(&mut self, handle: u32, on: bool) {
+        let mut channels = Vec::new();
         for i in self.anims.list.iter_mut().filter(|i| stop_match(i, handle)) {
             i.suspended = on;
+            channels.extend(i.player.sounds().into_iter().map(|(_, param)| param as usize));
+        }
+        let mut mixer = self.mixer();
+        for c in channels {
+            mixer.suspend(c, on);
+        }
+    }
+
+    /// 0x9D0A(wave, channel), sent by animation sound tracks (param =
+    /// channel). A missing sound leaves the channel alone.
+    pub(crate) fn play_sound(&mut self, wave: u16, channel: u16) {
+        match self.wave_clip(wave) {
+            Some(clip) => {
+                self.log(format!("sound {} on channel {channel}", self.name(Tag::WAVE, wave as u32)));
+                self.mixer().play(channel as usize, wave, clip);
+            }
+            None => self.log(format!("sound {wave:#06x} not found")),
         }
     }
 
@@ -144,7 +164,8 @@ impl World {
         while n < self.anims.list.len() {
             let inst = &mut self.anims.list[n];
             n += 1;
-            if inst.removed || inst.suspended {
+            // A killed animation is cleaned up even when suspended.
+            if inst.removed || (inst.suspended && !inst.killed) {
                 continue;
             }
             let (handle, parent) = (inst.handle, inst.parent);
@@ -178,15 +199,37 @@ impl World {
                         self.send(vm, msg::ANIMATION_END, &[handle as i32, (parent != 0) as i32]);
                     }
                     Action::ClearSprite { bitmap } => self.stage.clear(bitmap, handle),
+                    // 0x9D0B(wave, 0) when the animation ends or is killed.
+                    Action::StopSound { wave } => self.mixer().stop(wave, 0),
                     _ => {}
                 }
             }
         }
 
-        // Frame pass.
+        // Frame pass. An animation killed during this tick (typically one
+        // that restarted itself: StartAnimation on a running handle) is
+        // cleaned up here, at its place in the list, so its sprites are
+        // gone before the instance that replaced it draws; clearing it on
+        // the next tick would remove sprites the new instance has taken
+        // over (play44 0x10001D11).
         for n in 0..self.anims.list.len() {
             let inst = &mut self.anims.list[n];
-            if inst.removed || inst.suspended || inst.killed {
+            if inst.removed {
+                continue;
+            }
+            if inst.killed {
+                inst.removed = true;
+                let handle = inst.handle;
+                for a in inst.player.stop() {
+                    match a {
+                        Action::ClearSprite { bitmap } => self.stage.clear(bitmap, handle),
+                        Action::StopSound { wave } => self.mixer().stop(wave, 0),
+                        _ => {}
+                    }
+                }
+                continue;
+            }
+            if inst.suspended {
                 continue;
             }
             let (handle, x, y, z, pivot, scale) = (inst.handle, inst.x, inst.y, inst.z, inst.pivot, inst.scale);
@@ -215,7 +258,7 @@ impl World {
                         );
                     }
                     Action::ClearSprite { bitmap } => self.stage.clear(bitmap, handle),
-                    Action::PlaySound { wave, .. } => self.log(format!("sound {wave:#06x}")),
+                    Action::PlaySound { wave, param } => self.play_sound(wave, param),
                     _ => {}
                 }
             }

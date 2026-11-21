@@ -1,8 +1,10 @@
-//! Walk maps (`WMAP`) and, to come, the FreeWalk walker.
+//! Walk maps (`WMAP`) and the FreeWalk walker.
 //! See `docs/walking.md`.
 
+mod walker;
 mod wmap;
 
+pub use walker::{Command, Walker};
 pub use wmap::{Portal, WalkMap};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

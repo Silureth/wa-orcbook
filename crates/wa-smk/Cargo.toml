@@ -1,0 +1,9 @@
+[package]
+name = "wa-smk"
+description = "Smacker video decoder (SMK2/SMK4) for the Warcraft Adventures cutscenes"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"
