@@ -21,7 +21,7 @@ learns when a sound ends.
 
 | message | args | behaviour |
 |---|---|---|
-| 0x9D0A | (wave, channel) | Look up `WAVE` wave. If it exists, end the channel's current sound and start this one at 22,050 Hz. A missing wave leaves the channel alone. |
+| 0x9D0A | (wave, channel) | Look up `WAVE` wave. If it exists, end the channel's current sound and start this one at 22,050 Hz, so a pause no longer applies (it stopped the old sample). A missing wave leaves the channel alone. |
 | 0x9D0B | (wave, channel) | wave ≠ 0: stop every channel playing it. wave = 0: stop `channel`, or all channels if channel = 0. |
 | 0x88EE SetSoundVolume | (channel, mB) | Channel volume level = round(127 / 2^(−mB/1000)), at most 127. Channels ≥ 6 are ignored. |
 | 0x9D0C | (channel, flag) | flag ≠ 0 pauses the channel; 0 resumes it if it has a sound. |

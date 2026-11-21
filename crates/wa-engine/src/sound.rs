@@ -96,10 +96,14 @@ pub fn level_from_millibels(mb: i32) -> i32 {
 
 impl Mixer {
     /// 0x9D0A: play `clip` (WAVE `wave`) on `channel`, replacing what it
-    /// played. The channel's volume is kept; a paused channel stays paused.
+    /// played. The channel's volume is kept. A pause (0x9D0C) belonged to
+    /// the old sound (SoundExt stops that sample and starts a new one), so
+    /// the new sound plays: the menu pauses the channels and loading a game
+    /// never resumes them.
     pub fn play(&mut self, channel: usize, wave: u16, clip: Clip) {
         if let Some(c) = self.channels.get_mut(channel) {
             c.voice = Some(Voice { wave, clip, pos: 0.0 });
+            c.paused = false;
         }
     }
 
@@ -338,6 +342,17 @@ mod tests {
         m.suspend(0, false);
         m.mix(&mut out, 10);
         assert_eq!(out[0], 100.0 / 32768.0);
+    }
+
+    #[test]
+    fn a_new_sound_plays_on_a_paused_channel() {
+        let mut m = Mixer::default();
+        m.play(0, 1, clip(&[100; 4], 10));
+        m.suspend(0, true);
+        m.play(0, 2, clip(&[200; 4], 10));
+        let mut out = [0.0; 2];
+        m.mix(&mut out, 10);
+        assert_eq!(out[0], 200.0 / 32768.0);
     }
 
     #[test]

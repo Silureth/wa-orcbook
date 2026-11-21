@@ -521,9 +521,13 @@ impl World {
 
     /// The save directory: BOOK.INI `SaveDir`. Windows absolute paths
     /// (the shipped one points at the developers' D: drive) are mapped
-    /// into the game folder from their `W4` component on.
+    /// into the game folder from their `W4` component on; a Unix absolute
+    /// path is used as it is.
     pub fn save_dir(&self) -> std::path::PathBuf {
         let raw = self.ini_get("Common", "SaveDir").unwrap_or_else(|| "_SAVES".into());
+        if raw.starts_with('/') {
+            return raw.into();
+        }
         let parts: Vec<&str> = raw.split(['\\', '/']).filter(|p| !p.is_empty() && !p.ends_with(':')).collect();
         let from = parts.iter().position(|p| p.eq_ignore_ascii_case("W4")).unwrap_or(0);
         let mut dir = self.book.root.clone();

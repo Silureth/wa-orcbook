@@ -52,6 +52,10 @@ struct Args {
     /// No sound.
     #[arg(long)]
     mute: bool,
+    /// Write the engine trace (script events, sounds, warnings) to this
+    /// file, for bug reports. The per-frame tick events are left out.
+    #[arg(long)]
+    trace: Option<PathBuf>,
 }
 
 struct App {
@@ -70,6 +74,7 @@ struct App {
     last_present: Instant,
     last_close: Option<Instant>,
     error: Option<anyhow::Error>,
+    trace: Option<std::io::BufWriter<std::fs::File>>,
     /// Running under WSLg, whose compositor crashes on winit's client-side
     /// window decorations: go without them.
     wslg: bool,
@@ -108,6 +113,24 @@ impl App {
         buffer.present().map_err(|e| anyhow::anyhow!("{e}"))?;
         self.last_present = Instant::now();
         Ok(())
+    }
+
+    /// Hand the trace collected since the last call to the trace file (or
+    /// drop it), so it doesn't grow for the whole session.
+    fn flush_trace(&mut self) {
+        use std::io::Write;
+        let entries = std::mem::take(&mut self.engine.world.trace);
+        let Some(out) = self.trace.as_mut() else { return };
+        let world = &self.engine.world;
+        for t in &entries {
+            if let wa_engine::Trace::Event { event, .. } = t {
+                let name = world.name(wa_engine::Tag::EVNT, *event);
+                if *event == msg::ANIMATION_TICK || name == "wAnimTick" || name == "wScrollToSet" {
+                    continue;
+                }
+            }
+            let _ = writeln!(out, "{:>9} {}", world.now, world.describe(t));
+        }
     }
 
     fn toggle_fullscreen(&mut self) {
@@ -213,6 +236,7 @@ impl ApplicationHandler for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = self.start.elapsed().as_millis() as i64;
         self.engine.tick(now);
+        self.flush_trace();
         if self.engine.world.exit {
             event_loop.exit();
             return;
@@ -329,8 +353,22 @@ fn main() -> Result<()> {
         last_close: None,
         error: None,
         wslg,
+        trace: match &args.trace {
+            Some(p) => Some(std::io::BufWriter::new(std::fs::File::create(p).with_context(|| format!("creating {}", p.display()))?)),
+            None => None,
+        },
     };
+    app.flush_trace();
     event_loop.run_app(&mut app)?;
+    if let Some(out) = app.trace.as_mut() {
+        use std::io::Write;
+        let w = &app.engine.world;
+        let _ = writeln!(out, "\nnot implemented ({} services):", w.unhandled.len());
+        for (id, n) in &w.unhandled {
+            let _ = writeln!(out, "  {id:#06x} {:<24} x{n}", w.name(wa_engine::Tag::EVNT, *id));
+        }
+        let _ = out.flush();
+    }
     drop(audio);
     match app.error {
         Some(e) => Err(e),

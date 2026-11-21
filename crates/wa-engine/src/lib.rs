@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use wa_rsc::Tag;
+pub use wa_rsc::Tag;
 use wa_script::{EventBinding, Host, Script, Vm, Warning};
 
 pub use book::Book;
@@ -143,6 +143,20 @@ pub struct World {
 impl World {
     pub fn name(&self, tag: Tag, id: u32) -> String {
         self.libraries.name_of(tag, id).map(str::to_string).unwrap_or_else(|| format!("{id:#06x}"))
+    }
+
+    /// One trace entry as text, with resource names.
+    pub fn describe(&self, t: &Trace) -> String {
+        match t {
+            Trace::PageLoaded(p) => format!("page {p} loaded"),
+            Trace::PageFreed(p) => format!("page {p} freed"),
+            Trace::Event { event, script, args } => {
+                format!("event {} -> {} {args:?}", self.name(Tag::EVNT, *event), self.name(Tag::SCRP, *script))
+            }
+            Trace::Unhandled { id, args } => format!("unhandled {} {args:?}", self.name(Tag::EVNT, *id)),
+            Trace::Warning(m) => format!("warning {m}"),
+            Trace::Log(m) => format!("log {m}"),
+        }
     }
 
     pub fn log(&mut self, text: String) {
