@@ -17,7 +17,7 @@ game folder; the engine reads its `W4/` directory.
 | 3 | Palettes and bitmaps (`CTBL`, `BMAP`) | ✅ done, all 125,189 bitmaps decode |
 | 4 | Animations (`ANIM`) and shading (`STBL`) | ✅ done, all 9,339 animations play; `wa-tool anim` renders them |
 | 5 | Script VM (`SCRP`, `EVNT`) | ✅ VM done: all 5,695 scripts decode and run (engine functions still stubbed); original sources exported |
-| 6 | Playable scenes, walking, cutscenes, saves | in progress: `orcbook` plays the game in a window with mouse, keyboard and sound; Thrall walks, text, music and cutscenes work; next: playing through and fixing what breaks, saves |
+| 6 | Playable scenes, walking, cutscenes, saves | in progress: `orcbook` plays the game (tested on Linux/WSL and Windows) with mouse, keyboard, sound, cutscenes, text and saves; next: playing through and fixing what breaks, release builds |
 
 ## Playing
 
@@ -25,6 +25,16 @@ game folder; the engine reads its `W4/` directory.
 cargo run --release -p orcbook -- /path/to/game        # the folder holding BOOK.INI and W4/
 cargo run --release -p orcbook -- .. --window --scale 3
 cargo run --release -p orcbook -- .. --service-menu    # the developers' launcher
+cargo run --release -p orcbook -- .. --trace trace.txt # log what the engine does, for bug reports
+```
+
+**Windows:** build natively with `cargo build --release -p orcbook`, or
+cross-build from Linux/WSL (needs `mingw-w64`):
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+cargo build --release -p orcbook --target x86_64-pc-windows-gnu
+# → target/x86_64-pc-windows-gnu/release/orcbook.exe; run it from the game folder or pass the folder
 ```
 
 - **Fullscreen or windowed:** fullscreen unless BOOK.INI says
