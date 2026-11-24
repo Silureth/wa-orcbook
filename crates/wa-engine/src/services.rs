@@ -261,9 +261,12 @@ impl World {
             }
             0x88FE => {
                 let h = a(0) as u32;
-                match self.anims.list.iter().find(|i| i.handle == h) {
+                match self.anims.list.iter().find(|i| i.handle == h && i.live()) {
                     Some(i) => {
-                        let vals = [i.x, i.y, i.z, i.scale, i.pivot.0, i.pivot.1, 1, 0];
+                        // The 8th is the remaining-frame countdown (+0x2C); scripts
+                        // compare it with its value at the start to tell
+                        // whether an animation has advanced (Esc skipping).
+                        let vals = [i.x, i.y, i.z, i.scale, i.pivot.0, i.pivot.1, i.player.remaining() as i32, 0];
                         for (k, v) in vals.iter().enumerate() {
                             write_ptr(vm, a(k + 1), *v);
                         }
@@ -273,7 +276,7 @@ impl World {
                 }
             }
             0x8905 => {
-                let handles: Vec<i32> = self.anims.list.iter().map(|i| i.handle as i32).collect();
+                let handles: Vec<i32> = self.anims.list.iter().filter(|i| i.live()).map(|i| i.handle as i32).collect();
                 if let Some(p) = Vm::address_of_native(a(0)) {
                     let (max, start) = (a(1).max(0) as usize, a(2).max(0) as usize);
                     for (k, h) in handles.iter().skip(start).take(max).enumerate() {

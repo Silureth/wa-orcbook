@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use wa_engine::{Book, Engine, Trace};
+use wa_engine::{Book, Engine, Trace, msg};
 use wa_rsc::Tag;
 
 fn book() -> Option<Book> {
@@ -191,6 +191,88 @@ fn walk_on_page_2() {
     assert_eq!(e.world.walker.pos, (470, 420));
 }
 
+fn press(e: &mut Engine, (x, y): (i32, i32), down: bool) {
+    let Engine { vm, world } = e;
+    world.mouse_move(vm, x, y);
+    world.mouse_button(vm, x, y, false, down);
+}
+
+/// The screen point of a button: the hit point nearest its centroid.
+fn find(e: &Engine, pred: &dyn Fn(u16, &str) -> bool) -> Option<(i32, i32)> {
+    let w = &e.world;
+    let pts: Vec<(i32, i32)> = (0..480)
+        .step_by(4)
+        .flat_map(|y| (0..640).step_by(4).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let (wx, wy) = (x + w.stage.scroll.0, y + w.stage.scroll.1);
+            let b = w.buttons.hit(wx, wy, w.stage.object_at(wx, wy) as u32);
+            b != 0 && pred(b, &w.name(Tag::BUTN, b as u32))
+        })
+        .collect();
+    let n = pts.len().max(1) as i32;
+    let c = pts.iter().fold((0, 0), |a, p| (a.0 + p.0 / n, a.1 + p.1 / n));
+    pts.into_iter().min_by_key(|p| (p.0 - c.0).pow(2) + (p.1 - c.1).pow(2))
+}
+
+/// The service menu's Adventure Pages button for `page` (at `at`), then wait
+/// for the page to load.
+fn open_page(page: u32, at: (i32, i32)) -> Option<Engine> {
+    let mut e = Engine::new(book()?);
+    e.enable_service_menu();
+    e.vm.budget = Some(10_000_000);
+    assert_eq!(e.boot(None), 0);
+    e.run_for(1000, 5);
+    press(&mut e, at, true);
+    press(&mut e, at, false);
+    e.run_for(7000, 5);
+    assert!(e.world.libraries.get(page).is_some(), "page {page} loaded");
+    Some(e)
+}
+
+/// Page 3: Eye on the bulletin board opens close-up page 102. Leaving
+/// page 3 runs wFreePrevPage, which stops every animation and loops until
+/// GetAnimList reports none left; stopped animations must drop out of the
+/// list at once, or the script spins and the game freezes (user report;
+/// the rat hole on page 1 → page 130 froze the same way).
+#[test]
+fn bulletin_board_opens_page_102() {
+    let Some(mut e) = open_page(3, (125, 160)) else { return };
+    e.run_for(8000, 5);
+    e.world.trace.clear();
+    let board = find(&e, &|b, _| b == 1005).expect("bulletin board hotspot");
+    press(&mut e, board, true);
+    e.run_for(800, 5);
+    let eye = find(&e, &|_, n| n.contains("Eye")).expect("verb menu");
+    press(&mut e, eye, false);
+    e.run_for(6000, 5);
+    let w = &e.world;
+    let spun: Vec<_> = w.trace.iter().map(|t| w.describe(t)).filter(|s| s.contains("Budget")).collect();
+    assert!(spun.is_empty(), "a script spun: {spun:?}");
+    assert!(w.libraries.get(102).is_some(), "page 102 loaded");
+    assert!(w.cursor.shown, "the cursor came back");
+}
+
+/// Page 1: Esc skips Thrall's opening monologue. The Esc handler skips
+/// `_AnimID` only once it has advanced, comparing GetAnimInfo's
+/// remaining-frame count with the one taken at its start; that count
+/// used to be a constant, so Esc did nothing (user report).
+#[test]
+fn escape_skips_the_page_1_monologue() {
+    let Some(mut e) = open_page(1, (48, 160)) else { return };
+    let monologue = |e: &Engine| {
+        e.world.anims.list.iter().any(|i| i.live() && e.world.name(Tag::ANIM, i.handle & 0xFFFF) == "A01AB_From_101")
+    };
+    assert!(monologue(&e), "the monologue plays");
+    assert!(e.world.cursor.hidden, "the cursor is hidden during it");
+    let Engine { vm, world } = &mut e;
+    for m in [msg::KEY_DOWN, msg::KEY_CHAR, msg::KEY_UP] {
+        world.key(vm, m, 27, 1, 0);
+    }
+    e.run_for(500, 5);
+    assert!(!monologue(&e), "Esc stopped the monologue");
+    assert!(!e.world.cursor.hidden, "the cursor is back");
+}
+
 /// Service menu → page 5 (the courtyard) → the Mouth verb on the crossbow
 /// guard. Thrall talks through a lip-sync animation that restarts itself
 /// every few frames; his body sprite must stay on screen throughout (it
@@ -202,27 +284,6 @@ fn talking_keeps_thralls_body() {
     e.enable_service_menu();
     e.vm.budget = Some(10_000_000);
     assert_eq!(e.boot(None), 0);
-    let press = |e: &mut Engine, (x, y): (i32, i32), down: bool| {
-        let Engine { vm, world } = e;
-        world.mouse_move(vm, x, y);
-        world.mouse_button(vm, x, y, false, down);
-    };
-    // The screen point of a button: the hit point nearest its centroid.
-    let find = |e: &Engine, pred: &dyn Fn(u16, &str) -> bool| {
-        let w = &e.world;
-        let pts: Vec<(i32, i32)> = (0..480)
-            .step_by(4)
-            .flat_map(|y| (0..640).step_by(4).map(move |x| (x, y)))
-            .filter(|&(x, y)| {
-                let (wx, wy) = (x + w.stage.scroll.0, y + w.stage.scroll.1);
-                let b = w.buttons.hit(wx, wy, w.stage.object_at(wx, wy) as u32);
-                b != 0 && pred(b, &w.name(Tag::BUTN, b as u32))
-            })
-            .collect();
-        let n = pts.len().max(1) as i32;
-        let c = pts.iter().fold((0, 0), |a, p| (a.0 + p.0 / n, a.1 + p.1 / n));
-        pts.into_iter().min_by_key(|p| (p.0 - c.0).pow(2) + (p.1 - c.1).pow(2))
-    };
     e.run_for(1000, 5);
     press(&mut e, (204, 160), true); // Adventure Pages: 5
     press(&mut e, (204, 160), false);
@@ -253,4 +314,38 @@ fn talking_keeps_thralls_body() {
     }
     assert!(talking >= 6, "Thrall talked ({talking} frames)");
     assert_eq!(missing, 0, "body missing in {missing} of {talking} talking frames");
+}
+
+/// Sound menu, "Display text": after clicking ON/OFF, exactly one ON and
+/// one OFF button are on screen, in the row the menu opened with. The
+/// game data draws the toggled state 41 px too high (PlayWin shows the
+/// stray pair over the music slider too); `fixes.rs` corrects it.
+#[test]
+fn text_toggle_stays_in_its_row() {
+    let Some(mut e) = open_page(2, (88, 160)) else { return };
+    e.run_for(8000, 5);
+    // Inventory bar, the book (games menu), Sound.
+    for at in [(14, 20), (62, 45), (316, 250)] {
+        press(&mut e, at, true);
+        press(&mut e, at, false);
+        e.run_for(2000, 5);
+    }
+    // The ON/OFF bitmaps MENU35–38 that are on screen, as (id, y).
+    let buttons = |e: &Engine| -> Vec<(u16, i32)> {
+        let mut v: Vec<_> =
+            e.world.stage.sprites.iter().filter(|s| (0x76C4..=0x76C7).contains(&s.id) && s.y < 480).map(|s| (s.id, s.y)).collect();
+        v.sort();
+        v
+    };
+    let opened = buttons(&e);
+    assert_eq!(opened.len(), 2, "the sound menu shows ON and OFF: {opened:?}");
+    for at in [(474, 334), (400, 334)] {
+        press(&mut e, at, true);
+        press(&mut e, at, false);
+        e.run_for(2000, 5);
+        let now = buttons(&e);
+        assert_eq!(now.len(), 2, "one ON/OFF pair after clicking {at:?}: {now:?}");
+        assert!(now.iter().all(|&(_, y)| (319..=321).contains(&y)), "in the menu's row: {now:?}");
+    }
+    assert_eq!(buttons(&e), opened, "toggling twice restores the menu as opened");
 }

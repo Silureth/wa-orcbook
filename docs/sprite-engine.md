@@ -41,8 +41,8 @@ the low 16 bits.
 | SuspendAnimation | 0x88E3 | (handle, flag) | Same matching. A paused animation does nothing. Sound tracks get 0x9D0C(param, flag) |
 | MoveAnimation | 0x88E7 | (handle, dx, dy, dz) | **Relative.** Matches equal hi16 and lo16 = 0 or equal. Moves the animation and its current sprites (0x88EF), recursing into reference tracks (the original recurses with handle `value \| 1`, a quirk) |
 | ScaleAnimation | 0x88E8 | (handle, scale %, pivotX, pivotY) | If changed: store, then redraw the current sprites scaled about the pivot. Scripts use pivot (300, 300) |
-| GetAnimInfo | 0x88FE | (handle, &x, &y, &z, &scale, &pivX, &pivY, &remaining, &zero) | Exact handle, live animations only. Result 1/0 |
-| GetAnimList | 0x8905 | (buf, max, start) | Writes live handles; result = total |
+| GetAnimInfo | 0x88FE | (handle, &x, &y, &z, &scale, &pivX, &pivY, &remaining, &zero) | Exact handle, live animations only (remaining +0x2C ≠ 0, so not stopped). `remaining` is the real frame countdown: scripts' Esc handlers skip an animation only once it differs from its value at the start (0x10001A20). Result 1/0 |
+| GetAnimList | 0x8905 | (buf, max, start) | Writes live handles (remaining ≠ 0: a stopped animation drops out at once, before the tick removes it); result = total. wFreePrevPage loops on it until only the music is left (AnimManager handler, case 0x8905) |
 
 **Tick 0x8908:**
 1. Post **xAnimationTick 0x9 `{}`** (FreeWalk advances on it).

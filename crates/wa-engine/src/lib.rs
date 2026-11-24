@@ -12,6 +12,7 @@ pub mod anims;
 pub mod book;
 pub mod buttons;
 pub mod events;
+mod fixes;
 pub mod library;
 pub mod palette;
 mod services;
@@ -137,6 +138,8 @@ pub struct World {
     pub unhandled: BTreeMap<u32, usize>,
     /// Settings that take precedence over BOOK.INI (section, key, value).
     pub ini_overrides: Vec<(String, String, String)>,
+    /// Correct known bugs in the game data (`fixes.rs`); on by default.
+    pub fix_data: bool,
     tables: HashMap<u16, Arc<tables::Table>>,
 }
 
@@ -507,6 +510,7 @@ impl Engine {
                 trace: Vec::new(),
                 unhandled: BTreeMap::new(),
                 ini_overrides: Vec::new(),
+                fix_data: true,
                 tables: HashMap::new(),
             },
         }

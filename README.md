@@ -76,6 +76,8 @@ cargo build --release -p orcbook --target x86_64-pc-windows-gnu
 - `docs/engine-core.md`, `docs/sprite-engine.md`, `docs/walking.md`: the engine's services (from the original DLLs).
 - `docs/smacker.md`: the cutscene video and audio formats.
 - `docs/sound.md`: the six sound channels, volume, and how animations and cutscenes feed the mixer.
+- `docs/cutscenes.md`: which page plays which cutscene video, and the in-engine close-up pages.
+- `docs/improvements.md`: possible improvements beyond the original (voice replacements, 2× art, smoother motion).
 
 ## Usage
 

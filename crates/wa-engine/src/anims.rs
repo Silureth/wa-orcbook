@@ -27,6 +27,16 @@ pub struct Instance {
     pub player: Player,
 }
 
+impl Instance {
+    /// Still playing: not stopped and not ended. StopAnimation zeroes the
+    /// original's remaining-frame count (+0x2C) at once, and GetAnimList
+    /// and GetAnimInfo skip such instances even before the tick removes
+    /// them (scripts loop on GetAnimList until it drops).
+    pub fn live(&self) -> bool {
+        !self.killed && !self.removed
+    }
+}
+
 #[derive(Default)]
 pub struct Animations {
     pub list: Vec<Instance>,
@@ -66,11 +76,12 @@ impl World {
         }
         self.stop_animation(handle);
         let Some(anim) = self.load_animation((handle & 0xFFFF) as u16) else { return 0 };
+        let (dx, dy) = crate::fixes::animation_offset(self, (handle & 0xFFFF) as u16);
         self.anims.list.push(Instance {
             handle,
             parent,
-            x,
-            y,
+            x: x + dx,
+            y: y + dy,
             z,
             pivot: (0, 0),
             scale: 100,
@@ -84,9 +95,11 @@ impl World {
     }
 
     /// StopAnimation: matching animations are removed on the next tick.
+    /// The result is 1 if anything in the list matched, including an
+    /// animation already stopped this tick (0x10001750).
     pub fn stop_animation(&mut self, handle: u32) -> i32 {
         let mut any = 0;
-        for i in self.anims.list.iter_mut().filter(|i| !i.removed && !i.killed && stop_match(i, handle)) {
+        for i in self.anims.list.iter_mut().filter(|i| !i.removed && stop_match(i, handle)) {
             i.killed = true;
             any = 1;
         }

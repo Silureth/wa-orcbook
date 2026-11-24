@@ -56,6 +56,11 @@ struct Args {
     /// file, for bug reports. The per-frame tick events are left out.
     #[arg(long)]
     trace: Option<PathBuf>,
+    /// Show the game data's own bugs as the original engine does (e.g.
+    /// the misplaced ON/OFF buttons in the sound menu) instead of
+    /// correcting them.
+    #[arg(long)]
+    original_data_bugs: bool,
 }
 
 struct App {
@@ -308,6 +313,7 @@ fn main() -> Result<()> {
     let ini = if args.game.is_dir() { args.game.join("BOOK.INI") } else { args.game.clone() };
     let book = Book::open(&ini).with_context(|| format!("opening {}", ini.display()))?;
     let mut engine = Engine::new(book);
+    engine.world.fix_data = !args.original_data_bugs;
     if args.service_menu {
         engine.enable_service_menu();
     }
