@@ -95,7 +95,7 @@ impl World {
                     let count = (a(2).max(0) as usize).min(256 - start);
                     for (i, rgb) in self.palette.master[start..start + count].iter().enumerate() {
                         for (k, &c) in rgb.iter().enumerate() {
-                            write_byte(vm, p + (3 * i + k) as i32, c);
+                            write_byte_at(vm, p + (3 * i + k) as i32, c);
                         }
                     }
                 }
@@ -109,7 +109,7 @@ impl World {
                     let count = a(3).clamp(0, n - start);
                     for (i, rgb) in pal.colors[start as usize..(start + count) as usize].iter().enumerate() {
                         for (k, &c) in rgb.iter().enumerate() {
-                            write_byte(vm, p + (3 * i + k) as i32, c);
+                            write_byte_at(vm, p + (3 * i + k) as i32, c);
                         }
                     }
                 }
@@ -194,6 +194,9 @@ impl World {
                 0
             }
             0x891C | 0x891D | 0x8901 => 0, // we redraw everything every frame
+            0x8900 => self.render_sprite_to_sprite(a(0), a(1), a(2), a(3), f32::from_bits(a(4) as u32)),
+            0x8912 => self.load_sprite(vm, args),
+            0x8913 => self.save_sprite(vm, args),
             0x88D0 => {
                 let px = self.bitmap(a(0) as u16);
                 self.stage.draw(a(0) as u16, a(1) as u32, a(4) as u16, (a(2), a(3)), (0, 0), None, || px);
@@ -570,12 +573,6 @@ impl World {
             }
         })();
         result.unwrap_or(false) as i32
-    }
-}
-
-fn write_byte(vm: &mut Vm, native: i32, value: u8) {
-    if let Some(a) = Vm::address_of_native(native) {
-        write_byte_at(vm, a, value);
     }
 }
 

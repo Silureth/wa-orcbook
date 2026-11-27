@@ -349,3 +349,89 @@ fn text_toggle_stays_in_its_row() {
     }
     assert_eq!(buttons(&e), opened, "toggling twice restores the menu as opened");
 }
+
+/// Games menu → Save shows a 64×48 thumbnail of the game screen at
+/// (410, 50). It's made with RenderSprite2Sprite, whose scale argument is
+/// a float; before that service existed the thumbnail stayed empty.
+#[test]
+fn save_menu_shows_a_thumbnail() {
+    let Some(mut e) = open_page(2, (88, 160)) else { return };
+    e.run_for(8000, 5);
+    // Inventory bar, the book (games menu), Save.
+    for at in [(14, 20), (62, 45), (316, 195)] {
+        press(&mut e, at, true);
+        press(&mut e, at, false);
+        e.run_for(2000, 5);
+    }
+    let thumb = e.world.stage.sprites.iter().find(|s| (s.x, s.y, s.w, s.h) == (410, 50, 64, 48)).expect("thumbnail sprite");
+    let drawn = thumb.pixels.data.iter().filter(|&&p| p != 0).count();
+    assert!(drawn > 64 * 48 * 9 / 10, "the thumbnail shows the screen ({drawn} pixels drawn)");
+}
+
+/// Page 34 swaps Thrall's sprite set: it disables page 211 and enables
+/// 213, whose own wFWInit handler (0x8A0A) must answer although 211 was
+/// loaded later. Its binding used to win and point at a script in the
+/// disabled page, so the walk setup never ran.
+#[test]
+fn page_34_uses_the_enabled_thrall_set() {
+    let Some(mut e) = open_page(34, (164, 219)) else { return };
+    e.run_for(3000, 5);
+    let w = &e.world;
+    assert!(!w.libraries.is_enabled(211) && w.libraries.is_enabled(213), "page 34 swapped the sets");
+    let missing: Vec<_> = w.trace.iter().map(|t| w.describe(t)).filter(|s| s.contains("MissingScript")).collect();
+    assert!(missing.is_empty(), "{missing:?}");
+    assert!(
+        w.trace.iter().any(|t| matches!(t, Trace::Event { script: 0x8A0A, .. })),
+        "Warcr213's onwFWInit ran"
+    );
+}
+
+/// F12 saves a screenshot: the scripts render the screen into a sprite,
+/// ask for a name, and on Enter write it with SaveSprite plus a BMP
+/// header and palette of their own. The result must be a valid 640×480
+/// 8-bit BMP of the game screen, in its colours.
+#[test]
+fn f12_saves_a_bmp_screenshot() {
+    let Some(mut e) = open_page(2, (88, 160)) else { return };
+    let dir = std::env::temp_dir().join(format!("orcbook-f12-{}", std::process::id()));
+    e.set_ini("Common", "SaveDir", dir.to_str().unwrap());
+    e.run_for(8000, 5);
+    for code in [123, 13] {
+        let Engine { vm, world } = &mut e;
+        for m in [msg::KEY_DOWN, msg::KEY_CHAR, msg::KEY_UP] {
+            world.key(vm, m, code, 1, 0);
+        }
+        e.run_for(1000, 5);
+    }
+    let files: Vec<_> = std::fs::read_dir(&dir).map(|d| d.flatten().map(|f| f.path()).collect()).unwrap_or_default();
+    let bmp = files.iter().find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("bmp")));
+    let bytes = std::fs::read(bmp.unwrap_or_else(|| panic!("a .bmp in {files:?}"))).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(&bytes[..2], b"BM");
+    assert_eq!(bytes.len(), 1078 + 640 * 480);
+    let colours: std::collections::HashSet<u8> = bytes[1078..].iter().copied().collect();
+    assert!(colours.len() > 50, "a real picture ({} colours)", colours.len());
+    // The palette comes from GetPaletteFragment, which used to hand the
+    // scripts all zeros (black; also cutscene palettes after a pause).
+    let lit = bytes[54..1078].chunks(4).filter(|c| c[..3] != [0, 0, 0]).count();
+    assert!(lit > 200, "the palette has colours ({lit} of 256 non-black)");
+}
+
+/// Pausing a cutscene (Space) saves its palette with GetPaletteFragment
+/// and resuming restores it. GetPaletteFragment used to return zeros, so
+/// the video stayed black after a pause until its next palette change.
+#[test]
+fn cutscene_keeps_its_colours_after_a_pause() {
+    let Some(mut e) = open_page(101, (47, 298)) else { return };
+    e.run_for(20_000, 5);
+    assert!(!e.world.videos.is_empty(), "the intro plays");
+    for _ in 0..2 {
+        let Engine { vm, world } = &mut e;
+        for m in [msg::KEY_DOWN, msg::KEY_CHAR, msg::KEY_UP] {
+            world.key(vm, m, 32, 1, 0);
+        }
+        e.run_for(500, 5);
+    }
+    let lit = e.world.palette.output().iter().filter(|c| **c != [0, 0, 0]).count();
+    assert!(lit > 200, "the video's palette is back ({lit} of 256 colours lit)");
+}

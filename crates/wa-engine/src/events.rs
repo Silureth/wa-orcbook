@@ -39,6 +39,15 @@ impl EventTable {
         choose_handler(self.binding(event)?, args)
     }
 
+    /// The binding used for dispatch: the most recently loaded one whose
+    /// page is enabled. A disabled page's scripts can't be found (GetRes
+    /// skips it), so its binding would only lead to a missing script;
+    /// page 34 disables Thrall set 211 for 213, whose own wFWInit handler
+    /// must then answer, although 211 was loaded after it.
+    pub fn active_binding(&self, event: u32, enabled: impl Fn(u32) -> bool) -> Option<&EventBinding> {
+        self.by_event.get(&event)?.iter().find(|(owner, _)| enabled(*owner)).map(|(_, b)| b)
+    }
+
     pub fn len(&self) -> usize {
         self.by_event.len()
     }

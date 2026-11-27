@@ -75,7 +75,7 @@ Ini keys **nobody reads:** `DisplayMode`, `SystemCursor`, `KASection`.
 | LoadLibrary | 0x88C6 | (page, mode) | Status 0, mode ≤ 4: load now (the game uses 4 for system pages), result 1. Status 0, mode ≥ 5: queue the load (pages use 5), result = page. Status 1 or 2: send **xLibLoadError 0x19 `{status, 0}`**. Status 3: send `{3, [Disks] page}` |
 | FreeLibrary | 0x88C7 | (page) | always queued; a page that isn't loaded is ignored |
 | ReloadLibrary | 0x88C5 | (free, load) | queue both if `load` is OK, else xLibLoadError. Never used by the game |
-| EnableLibrary | 0x88ED | (page or 0 = all, on) | disabled pages stay in memory but GetRes skips them |
+| EnableLibrary | 0x88ED | (page or 0 = all, on) | disabled pages stay in memory but GetRes skips them. **Ours:** event dispatch also skips a disabled page's EVNT bindings and falls back to the next one (page 34 swaps Thrall sets 211 → 213; otherwise 211's wFWInit wins and names a script GetRes can't find). Not confirmed in the original's code |
 
 - **The deferred queue** (20 entries, no overflow check) is drained when the
   **outermost script invocation returns** (Script.dll sends 0x9CAF). Entries
@@ -188,7 +188,7 @@ All coordinates are world coordinates.
 |---|---|---|---|
 | SetPalette | 0x88C8 | (CTBL id, brightness %) | id 0: only re-apply the brightness to entries 1..254. A missing CTBL gives 0, otherwise 1 |
 | SetPaletteFragment | 0x88F0 | (rgb ptr, start, count, brightness; −1 keeps) | |
-| GetPaletteFragment | 0x88F1 | (dst, start, count) | unscaled master entries |
+| GetPaletteFragment | 0x88F1 | (dst, start, count) | unscaled master entries, 3 bytes each. Cutscene pages save their palette with it on pause (`on_wSuspend`) and restore it on resume |
 | GetResourcePaletteFragment | 0x88F2 | (ctbl, dst, start, count) | |
 | 0x88F3 | | (dst[256], srcPal, dstPal, start, count) | builds a colour-translation table by "redmean" distance over 1..254 (0 = current palette) |
 

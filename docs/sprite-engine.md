@@ -89,8 +89,8 @@ drawn from the head.
 | RecolorSprite | 0x8904 | (id, slot) | Apply the table's last row to the pixels (RLE: to the local palette). Permanent; not redrawn until RedrawSprite |
 | SetShadingTable | 0x88E6 | (slot, STBL id or 0) | redraws the shading sprites of that slot |
 | SetTranslationTable | 0x8903 | (slot, ptr to TBL1 in script memory) | |
-| RenderSprite2Sprite | 0x8900 | (dst, src, x, y, scale %) | src: −1 background, −2 screen, a sprite, or a BMAP. dst: −1 background, or a raw sprite. Used for save-game thumbnails |
-| SaveSprite | 0x8913 | (file, id, offset, &size) | Writes `"SPRT", id, group, format, layer, left, top, w, h` + raw pixels at offset |
+| RenderSprite2Sprite | 0x8900 | (dst, src, x, y, scale % **as f32**) | src: −1 background, −2 screen, a sprite, or a BMAP. dst: −1 background, or a raw sprite. Used for the save menu's thumbnail (screen at 10.0 into 64×48) and F12 screenshots (screen at 100.0 into 640×480) |
+| SaveSprite | 0x8913 | (file, id, offset, &size) | Writes `"SPRT", id, group, format, layer, left, top, w, h` (36 bytes) + raw pixels, **rows bottom-up**, at offset. F12 writes it at 1078 − 36 and then a BMP header and palette in front, so the pixels land at the BMP's 1078 |
 | LoadSprite | 0x8912 | (file, offset) | Reads that back. Result: the id |
 | TransformSprite | 0x88E5 | (dst, src, float m[6]) | affine resample; unused |
 

@@ -56,6 +56,11 @@ impl Libraries {
         self.loaded.iter().find(|l| l.id == id)
     }
 
+    /// Loaded and not disabled by EnableLibrary.
+    pub fn is_enabled(&self, id: u32) -> bool {
+        self.get(id).is_some_and(|l| l.enabled)
+    }
+
     pub fn ids(&self) -> Vec<u32> {
         self.loaded.iter().map(|l| l.id).collect()
     }

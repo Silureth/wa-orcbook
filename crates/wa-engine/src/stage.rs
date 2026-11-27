@@ -172,6 +172,11 @@ impl Stage {
         });
     }
 
+    /// Put a ready-made sprite on stage at its layer (LoadSprite).
+    pub fn add(&mut self, s: Sprite) {
+        self.insert(s);
+    }
+
     /// CreateSprite 0x88E9: a new raw sprite at (0, 0), group 0, layer 0.
     pub fn create(&mut self, id: u16, format: u32, w: i32, h: i32, fill: u8) {
         let flags = (format >> 8) as u8;

@@ -17,6 +17,7 @@ pub mod library;
 pub mod palette;
 mod services;
 pub mod sound;
+mod sprite_copy;
 pub mod stage;
 pub mod tables;
 pub mod text;
@@ -447,10 +448,10 @@ impl Host for World {
             }
             _ => {}
         }
-        if let Some(script) = self.events.handler(id, args) {
+        let binding = self.events.active_binding(id, |page| self.libraries.is_enabled(page));
+        if let Some((script, types)) = binding.and_then(|b| Some((events::choose_handler(b, args)?, b.arg_types.clone()))) {
             // Arguments declared as pointers (type bit 0x40) arrive as
             // native pointers and become script addresses for the handler.
-            let types = self.events.binding(id).map(|b| b.arg_types.clone()).unwrap_or_default();
             let args: Vec<i32> = args
                 .iter()
                 .enumerate()
