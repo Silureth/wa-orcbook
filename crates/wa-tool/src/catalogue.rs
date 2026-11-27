@@ -326,6 +326,114 @@ fn programs(a: &Archive) -> Vec<(u16, &[u8])> {
     out
 }
 
+/// A non-Thrall line whose speaker isn't known (yet).
+pub const OTHER: &str = "someone other than Thrall";
+
+/// Character names in animation names (`C03_Zuljin_Mouth`), and how to
+/// write them. An interaction animation is named after whom Thrall
+/// addresses, so its non-Thrall lines are that character's.
+const ANIM_CHARACTERS: [(&str, &str); 21] = [
+    ("zuljin", "Zul'jin"),
+    ("gazlowe", "Gazlowe"),
+    ("ogre", "Ogre"),
+    ("clawhand", "Clawhand"),
+    ("captain", "Captain"),
+    ("drekthar", "Drek'Thar"),
+    ("doomhammer", "Doomhammer"),
+    ("alex", "Alexstrasza"),
+    ("rend", "Rend"),
+    ("king", "King"),
+    ("bladefist", "Bladefist"),
+    ("nazgrel", "Nazgrel"),
+    ("orc1", "Orc 1"),
+    ("orc2", "Orc 2"),
+    ("orcs", "Orcs"),
+    ("dwarf1", "Dwarf 1"),
+    ("dwarf2", "Dwarf 2"),
+    ("dwarf3", "Dwarf 3"),
+    ("gnome1", "Gnome 1"),
+    ("gnome2", "Gnome 2"),
+    ("guard", "Guard"),
+];
+
+/// The one character an animation's name mentions, if exactly one.
+fn character_in(anim_names: &BTreeSet<String>) -> Option<&'static str> {
+    let mut found = BTreeSet::new();
+    for name in anim_names {
+        for token in name.split(['_', '(', ')', '#', '-']) {
+            let t = token.to_ascii_lowercase();
+            // Whole tokens, allowing a plural or a digit-free variant
+            // (Guards, Ogre3 → Ogre).
+            let bare = t.trim_end_matches(|c: char| c.is_ascii_digit());
+            if let Some((_, n)) = ANIM_CHARACTERS
+                .iter()
+                .find(|(k, _)| t == *k || bare == *k || t.strip_suffix('s') == Some(k))
+            {
+                found.insert(*n);
+            }
+        }
+    }
+    (found.len() == 1).then(|| *found.iter().next().unwrap())
+}
+
+/// Name the "someone other than Thrall" lines of one container: by the
+/// character the animation's name mentions, then by the name most lines
+/// of the same subtitle font on this page have (each non-Thrall character
+/// keeps its colour within a page: 18 of 21 checkable groups agree, the
+/// other 3 mix guard variants). Sources are added to each sound's.
+pub fn name_others(sounds: &mut [(u16, Line, String)]) {
+    let add_source = |src: &mut String, s: &str| {
+        if !src.contains(s) {
+            if !src.is_empty() {
+                src.push_str(" + ");
+            }
+            src.push_str(s);
+        }
+    };
+    for (_, line, src) in sounds.iter_mut() {
+        let Some(who) = character_in(&line.played_by) else { continue };
+        let mut changed = false;
+        for (k, s) in line.speakers.iter_mut().enumerate() {
+            if s == OTHER && line.fonts.get(k).is_some_and(|&f| f != THRALL_FONT) {
+                *s = who.to_string();
+                changed = true;
+            }
+        }
+        if changed {
+            add_source(src, "animation name");
+        }
+    }
+    let mut votes: HashMap<u16, HashMap<String, usize>> = HashMap::new();
+    for (_, line, _) in sounds.iter() {
+        for (s, &f) in line.speakers.iter().zip(&line.fonts) {
+            if f != THRALL_FONT && s != OTHER {
+                *votes.entry(f).or_default().entry(s.clone()).or_default() += 1;
+            }
+        }
+    }
+    let winner = |f: u16| -> Option<String> {
+        let v = votes.get(&f)?;
+        let total: usize = v.values().sum();
+        let (name, n) = v.iter().max_by_key(|(name, n)| (**n, std::cmp::Reverse((*name).clone())))?;
+        (*n >= 2 && *n * 3 >= total * 2).then(|| name.clone())
+    };
+    for (_, line, src) in sounds.iter_mut() {
+        let mut changed = false;
+        for k in 0..line.speakers.len() {
+            let Some(&f) = line.fonts.get(k) else { continue };
+            if line.speakers[k] == OTHER
+                && let Some(w) = winner(f)
+            {
+                line.speakers[k] = w;
+                changed = true;
+            }
+        }
+        if changed {
+            add_source(src, "same subtitle colour on this page");
+        }
+    }
+}
+
 /// Thrall's subtitle font. In lines whose speaker the design script names,
 /// font 2 is Thrall 291 times in 293, and other fonts are never Thrall.
 const THRALL_FONT: u16 = 2;
@@ -348,7 +456,7 @@ pub fn attach_speakers(line: &mut Line, sound_name: &str, design: &HashMap<Strin
         } else {
             match named.filter(|e| e != "Thrall") {
                 Some(e) => (e, speaker_ru(ru.unwrap()), "design script"),
-                None => ("someone other than Thrall".to_string(), ru.map(|r| speaker_ru(r)).unwrap_or_default(), "subtitle colour"),
+                None => (OTHER.to_string(), ru.map(|r| speaker_ru(r)).unwrap_or_default(), "subtitle colour"),
             }
         };
         line.speakers.push(en);
@@ -404,6 +512,11 @@ mod tests {
         assert!(lookup(&design, "A05_02b0").is_some());
         assert!(lookup(&design, "wa05_02b2").is_some());
         assert_eq!(cp1251(0xC0), 'А');
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        assert_eq!(character_in(&names(&["C03_Zuljin_Mouth"])), Some("Zul'jin"));
+        assert_eq!(character_in(&names(&["A06_Guards", "A13N_Ogre3"])), None, "two characters");
+        assert_eq!(character_in(&names(&["C08_Engine_Eye"])), None);
+        assert_eq!(character_in(&names(&["C10b_Orc1_Mouth_403"])), Some("Orc 1"));
         assert_eq!(cp1251(0xFF), 'я');
     }
 }

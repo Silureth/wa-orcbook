@@ -30,33 +30,31 @@ Effort: small (a lookup in `Libraries` plus WAV/PNG decoding).
 ## 1. Find and replace the robot voices (items 5 and 6)
 
 Some voice lines are temporary text-to-speech recordings that were never
-re-recorded. The known example is meeting Gazlowe for the first time.
+re-recorded. **Found (confirmed by listening):** they are
+Thrall's replies in Gazlowe's "S" conversation menu on page 8 (the
+samophlange talk, `onwConvMenuItemSelect` items 601–604):
 
-**Now available:** `wa-tool export ../W4 --sounds` writes `index.csv` with
-each sound's animation, subtitle text and speaker, so candidates come with
-who says what. Gazlowe's first meeting is page 8 (`warcr008`, `A08_01`:
-"Ruptured Bleemseal…").
+| item | animation | sound file | line |
+|---|---|---|---|
+| 601 | `MenuS01` | `warcr008/wave/s01.wav` | I think I'll just sit here and look stupid. |
+| 602 | `MenuS02` | `warcr008/wave/s02.wav` | Are you talking to me? |
+| 603 | `MenuS03` | `warcr008/wave/s03.wav` | I've got your samophlange right here, shorty. |
+| 604 | `A01NC_From07_cont` | `warcr008/wave/a08_01c.wav` | Is this what you want? (the voice starts at 1.4 s; before it, quiet handling sounds) |
 
-**Finding them.** Nothing in the data marks them, so measure the audio:
+`s04.wav` is the same "Is this what you want?" on its own; its animation
+`MenuS04` is not used by any script. These are the only `Menu…`
+animations, the only sounds named `s…` and the only sounds with
+menu-string subtitles in the game, so this is the whole set.
 
-1. Export every voice line (`wa-tool sounds`; voice lines are the WAVE
-   resources the dialogue scripts play).
-2. Score each line on what gives 1990s TTS away: an almost flat pitch
-   contour, very regular timing between syllables, no breath noise, and
-   often a different sample rate or level from the studio lines.
-3. Calibrate the scores on the Gazlowe line, sort, and listen to the top
-   candidates.
-4. Record the result as a list (container, sound name, line text), so
-   the work isn't repeated.
+How they were found: not by acoustics. A ranking by flat or held pitch,
+format, bandwidth or DC offset put ordinary recordings on top (checked by listening). The giveaway was structural: menu-entry subtitles and `Menu…`
+animations instead of the design script's line codes, i.e. lines added
+late. (Afterwards, the four do share a fingerprint against Thrall's own
+lines: almost no energy below 300 Hz, strong 300–2500 Hz; but shouts and
+echo effects look the same.)
 
-The line text helps: the scripts carry their original source, and the
-strings tables hold the subtitles, so each candidate can be listed with
-what it says.
-
-Effort: a day or two for the tool; the listening is the slow part.
-
-**Replacing them.** With the override folder, a replacement is a WAV file
-named after the original sound:
+**Replacing them.** Put a WAV under the same name in
+`override/warcr008/wave/` (for `a08_01c`, keep its first 1.4 s). Options:
 
 - modern TTS with a matching character voice, or a voice actor reading
   the subtitle text;

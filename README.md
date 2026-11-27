@@ -87,6 +87,16 @@ For sounds, `index.csv` says where each one is used and who speaks:
 | `speaker`, `speaker_source` | from the subtitle colour (Thrall's is distinct) and the design script in `Warcraftdocs` (Russian; names translated, the original in `speaker_ru`) |
 | `dialogue` | `speaker: line` for each subtitle |
 
+`speaker_source` says how each name was found: `subtitle colour`
+(Thrall's subtitles have their own colour, so his lines are certain),
+`design script`, `animation name` (an interaction animation is named after
+whom Thrall addresses, e.g. `C03_Zuljin_Mouth`), or `same subtitle colour
+on this page`. The last two are inferences: where several of a kind talk
+(three ogres, two orcs), they may be lumped under one name.
+
+The temporary text-to-speech lines are the four Thrall replies in page 8's
+samophlange conversation menu; see `docs/improvements.md`.
+
 See `crates/wa-engine/src/overrides.rs` for the exact rules.
 
 ## Layout

@@ -151,7 +151,8 @@ fn write_indexed_png(file: &Path, w: u32, h: u32, indices: &[u8], pal: &wa_gfx::
 pub fn write_index(out: &Path, rows: &[Exported], extra: &BTreeMap<(String, u16), Vec<String>>, extra_header: &[&str]) -> Result<PathBuf> {
     let path = out.join("index.csv");
     let mut f = std::io::BufWriter::new(fs::File::create(&path)?);
-    let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    // One row per line: line breaks (song lyrics) become spaces.
+    let q = |s: &str| format!("\"{}\"", s.replace("\r\n", " ").replace(['\n', '\r'], " ").replace('"', "\"\""));
     let mut header = vec!["container", "kind", "id", "name", "file", "found_in", "seconds", "format"];
     header.extend_from_slice(extra_header);
     writeln!(f, "{}", header.join(","))?;

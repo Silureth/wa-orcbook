@@ -339,10 +339,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     let a = open(path)?;
                     let durations = done.iter().filter(|r| r.tag == Tag::WAVE).map(|r| (r.id, r.seconds)).collect();
                     let mut lines = catalogue::container_lines(&a, &durations);
-                    for r in done.iter().filter(|r| r.tag == Tag::WAVE) {
-                        let mut line = lines.remove(&r.id).unwrap_or_default();
-                        let source = catalogue::attach_speakers(&mut line, &r.name, &design);
-                        extra.insert((r.container.clone(), r.id), line.columns(&source));
+                    let mut sounds: Vec<(u16, catalogue::Line, String)> = done
+                        .iter()
+                        .filter(|r| r.tag == Tag::WAVE)
+                        .map(|r| {
+                            let mut line = lines.remove(&r.id).unwrap_or_default();
+                            let source = catalogue::attach_speakers(&mut line, &r.name, &design);
+                            (r.id, line, source)
+                        })
+                        .collect();
+                    catalogue::name_others(&mut sounds);
+                    let container = path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    for (id, line, source) in sounds {
+                        extra.insert((container.clone(), id), line.columns(&source));
                     }
                 }
                 rows.extend(done);
