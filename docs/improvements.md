@@ -53,8 +53,17 @@ late. (Afterwards, the four do share a fingerprint against Thrall's own
 lines: almost no energy below 300 Hz, strong 300–2500 Hz; but shouts and
 echo effects look the same.)
 
-**Replacing them.** Put a WAV under the same name in
-`override/warcr008/wave/` (for `a08_01c`, keep its first 1.4 s). Options:
+**Silenced by default:** orcbook plays
+these four lines silent, subtitles still shown, as one of its data fixes
+(`crates/wa-engine/src/fixes.rs`; `a08_01c` keeps its first 1.5 s of
+handling sounds). `--original-data-bugs` brings the robot voices back.
+Rebuilding them from the actor's other recordings isn't practical: he
+never says these sentences, and splicing single words would need speech
+recognition and sound unnatural.
+
+**Replacing them with real recordings** (an override pack wins over the
+silencing): put a WAV under the same name in `override/warcr008/wave/`
+(for `a08_01c`, keep its first 1.5 s). Options:
 
 - modern TTS with a matching character voice, or a voice actor reading
   the subtitle text;

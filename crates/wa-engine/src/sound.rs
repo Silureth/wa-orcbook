@@ -283,7 +283,9 @@ impl World {
             [one] => wa_audio::decode(lib.archive.bytes(one)).ok()?,
             many => wa_audio::decode_chunked(many.iter().map(|e| lib.archive.bytes(e))).ok()?.into_iter().next()?,
         };
-        Some(Clip { rate: pcm.sample_rate, channels: pcm.channels, samples: pcm.samples.into() })
+        let mut clip = Clip { rate: pcm.sample_rate, channels: pcm.channels, samples: pcm.samples.into() };
+        crate::fixes::silence_tts(self, id, &mut clip);
+        Some(clip)
     }
 }
 

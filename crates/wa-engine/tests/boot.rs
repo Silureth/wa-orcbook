@@ -471,3 +471,33 @@ fn override_pack_replaces_a_background_and_a_sound() {
     assert_eq!((clip.rate, clip.channels, clip.samples.len()), (22050, 1, 22050), "the sound is the override");
     assert!(e.world.overrides.as_ref().unwrap().problems.lock().unwrap().is_empty());
 }
+
+/// Page 8: Thrall's replies in Gazlowe's samophlange menu are temporary
+/// text-to-speech recordings. With the data fixes on they play silent
+/// (same length; a08_01c keeps its first 1.5 s of handling sounds); with
+/// them off they are the original recordings.
+#[test]
+fn samophlange_menu_tts_lines_are_silenced() {
+    let Some(mut e) = open_page(8, (320, 159)) else { return };
+    let lib = e.world.libraries.get(8).expect("page 8");
+    let id = |name: &str| {
+        let s = lib.archive.symbols().unwrap().group(Tag::WAVE).unwrap();
+        s.symbols.iter().find(|x| x.name == name).map(|x| x.id as u16).unwrap_or_else(|| panic!("{name}"))
+    };
+    let ids: Vec<(&str, u16)> = ["s01", "s02", "s03", "s04", "a08_01c"].iter().map(|n| (*n, id(n))).collect();
+    let loud = |samples: &[i16]| samples.iter().filter(|s| s.unsigned_abs() > 100).count();
+    for &(name, wave) in &ids {
+        let fixed = e.world.wave_clip(wave).unwrap();
+        e.world.fix_data = false;
+        let original = e.world.wave_clip(wave).unwrap();
+        e.world.fix_data = true;
+        assert_eq!(fixed.samples.len(), original.samples.len(), "{name} keeps its length");
+        assert!(loud(&original.samples) > 1000, "{name}: the original has a voice");
+        let keep = if name == "a08_01c" { (1.5 * fixed.rate as f64) as usize } else { 0 };
+        assert_eq!(loud(&fixed.samples[keep..]), 0, "{name}: the voice is silenced");
+        assert_eq!(&fixed.samples[..keep], &original.samples[..keep], "{name}: the lead-in stays");
+    }
+    // Another page 8 voice line is untouched.
+    let other = id("A08_01");
+    assert!(loud(&e.world.wave_clip(other).unwrap().samples) > 1000);
+}

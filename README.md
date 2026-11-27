@@ -42,6 +42,10 @@ cargo build --release -p orcbook --target x86_64-pc-windows-gnu
   toggles.
 - **Scaling:** the picture keeps its 4:3 shape, at whole multiples when it
   fits.
+- **Data fixes:** a few bugs and unfinished bits in the game data, which
+  PlayWin shows too, are corrected: the sound menu's ON/OFF buttons, and
+  four temporary text-to-speech voice lines on page 8 play silent
+  (subtitles stay). `--original-data-bugs` shows the data as it is.
 - **Quitting:** closing the window asks the game first, as Alt+F4 did; a
   second close within a second quits regardless.
 - **Sound:**

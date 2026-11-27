@@ -56,9 +56,9 @@ struct Args {
     /// file, for bug reports. The per-frame tick events are left out.
     #[arg(long)]
     trace: Option<PathBuf>,
-    /// Show the game data's own bugs as the original engine does (e.g.
-    /// the misplaced ON/OFF buttons in the sound menu) instead of
-    /// correcting them.
+    /// Show the game data's own bugs as the original engine does (the
+    /// misplaced ON/OFF buttons in the sound menu, the temporary
+    /// text-to-speech voices on page 8) instead of correcting them.
     #[arg(long)]
     original_data_bugs: bool,
     /// Folder of replacement bitmaps and sounds (an override pack; see
