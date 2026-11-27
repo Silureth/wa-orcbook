@@ -23,7 +23,7 @@
 
 mod wav;
 
-pub use wav::write_wav;
+pub use wav::{WavError, read_wav, write_wav};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -167,7 +167,7 @@ impl Decoder {
 }
 
 /// Decoded 16-bit PCM.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pcm {
     pub sample_rate: u32,
     pub channels: u16,

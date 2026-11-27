@@ -13,6 +13,7 @@ pub mod book;
 pub mod buttons;
 pub mod events;
 mod fixes;
+pub mod overrides;
 pub mod library;
 pub mod palette;
 mod services;
@@ -141,6 +142,8 @@ pub struct World {
     pub ini_overrides: Vec<(String, String, String)>,
     /// Correct known bugs in the game data (`fixes.rs`); on by default.
     pub fix_data: bool,
+    /// Replacement files for bitmaps and sounds (`overrides.rs`).
+    pub overrides: Option<overrides::Overrides>,
     tables: HashMap<u16, Arc<tables::Table>>,
 }
 
@@ -296,7 +299,8 @@ impl World {
     /// A bitmap from the loaded pages, as stage pixels.
     pub fn bitmap(&self, id: u16) -> Option<stage::Pixels> {
         let bytes = self.libraries.bytes(Tag::BMAP, id)?;
-        wa_gfx::Bitmap::decode(bytes).ok().map(|b| stage::Pixels::from_bitmap(&b))
+        let original = wa_gfx::Bitmap::decode(bytes).ok().map(|b| stage::Pixels::from_bitmap(&b))?;
+        self.override_bitmap(id, &original).or(Some(original))
     }
 
     // ---- messages ---------------------------------------------------------
@@ -512,6 +516,7 @@ impl Engine {
                 unhandled: BTreeMap::new(),
                 ini_overrides: Vec::new(),
                 fix_data: true,
+                overrides: None,
                 tables: HashMap::new(),
             },
         }
@@ -522,6 +527,15 @@ impl Engine {
         let o = &mut self.world.ini_overrides;
         o.retain(|(s, k, _)| !(s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key)));
         o.push((section.to_string(), key.to_string(), value.to_string()));
+    }
+
+    /// Use the override pack in `dir` (see `overrides.rs`). Returns how
+    /// many files it holds.
+    pub fn load_overrides(&mut self, dir: &std::path::Path) -> std::io::Result<usize> {
+        let o = overrides::Overrides::scan(dir)?;
+        let n = o.len();
+        self.world.overrides = Some(o);
+        Ok(n)
     }
 
     /// Start in the developers' service menu (page 99): `[Common] Debug=1`.

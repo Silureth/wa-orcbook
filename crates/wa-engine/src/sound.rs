@@ -275,6 +275,9 @@ impl World {
 
     /// Decode WAVE `id` (all its chunks, inside a bundle).
     pub fn wave_clip(&self, id: u16) -> Option<Clip> {
+        if let Some(clip) = self.override_wave(id) {
+            return Some(clip);
+        }
         let (lib, chunks) = self.libraries.find_chunks(Tag::WAVE, id)?;
         let pcm = match chunks.as_slice() {
             [one] => wa_audio::decode(lib.archive.bytes(one)).ok()?,

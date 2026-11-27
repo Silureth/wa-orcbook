@@ -10,6 +10,8 @@ use clap::{Parser, Subcommand};
 use wa_rsc::{Archive, EntryPath, Tag};
 
 mod anim_render;
+mod catalogue;
+mod export;
 
 /// `println!` that returns an error instead of panicking when stdout is
 /// closed (e.g. `wa-tool list ... | head`).
@@ -170,6 +172,33 @@ enum Command {
         #[arg(short, long, default_value = "out/smk")]
         out: PathBuf,
     },
+    /// Export sounds and/or bitmaps in the override-pack layout
+    /// (`<container>/wave/<name>.wav`, `<container>/bmap/<name>.png`, as
+    /// indexed PNGs) plus an index.csv. Edit a file and copy it, with its
+    /// folders, into the game's `override/` folder to replace the original.
+    Export {
+        /// Containers or folders of them (e.g. ../W4).
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        #[arg(short, long, default_value = "out/export")]
+        out: PathBuf,
+        /// Only sounds.
+        #[arg(long, conflicts_with = "images")]
+        sounds: bool,
+        /// Only bitmaps.
+        #[arg(long)]
+        images: bool,
+        /// Container whose first palette colours the PNGs of containers
+        /// without one (they are greyscale otherwise; the indices, which
+        /// are what the engine uses, are right either way).
+        #[arg(long)]
+        palette: Option<PathBuf>,
+        /// The design documents (Warcraftdocs), whose script names the
+        /// speaker of each line. Default: `Warcraftdocs` next to the W4
+        /// folder, if found.
+        #[arg(long)]
+        design_docs: Option<PathBuf>,
+    },
     /// Parse every container and check that its index accounts for every byte.
     Verify {
         #[arg(required = true)]
@@ -292,6 +321,53 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Smk { file, png_every, wav, out } => smk(&file, png_every, wav.as_deref(), &out)?,
         Command::Verify { paths } => return verify(&paths),
+        Command::Export { paths, out, sounds, images, palette, design_docs } => {
+            let forced = palette.map(|p| first_palette(&open(&p)?).context("that container has no palette")).transpose()?;
+            let (want_sounds, want_images) = (sounds || !images, images || !sounds);
+            let files = find_containers(&paths)?;
+            let docs = design_docs.or_else(|| {
+                let w4 = files.first()?.parent()?.parent()?;
+                let d = w4.parent()?.join("Warcraftdocs");
+                d.is_dir().then_some(d)
+            });
+            let design = docs.as_deref().map(catalogue::read_design_speakers).unwrap_or_default();
+            let mut rows = Vec::new();
+            let mut extra = catalogue::Catalogue::new();
+            for path in &files {
+                let done = export::export(path, &out, want_sounds, want_images, forced.as_ref())?;
+                if want_sounds {
+                    let a = open(path)?;
+                    let durations = done.iter().filter(|r| r.tag == Tag::WAVE).map(|r| (r.id, r.seconds)).collect();
+                    let mut lines = catalogue::container_lines(&a, &durations);
+                    for r in done.iter().filter(|r| r.tag == Tag::WAVE) {
+                        let mut line = lines.remove(&r.id).unwrap_or_default();
+                        let source = catalogue::attach_speakers(&mut line, &r.name, &design);
+                        extra.insert((r.container.clone(), r.id), line.columns(&source));
+                    }
+                }
+                rows.extend(done);
+            }
+            let header: &[&str] = if want_sounds { &catalogue::HEADER } else { &[] };
+            let index = export::write_index(&out, &rows, &extra, header)?;
+            if want_sounds {
+                let known = extra.values().filter(|c| !c[4].is_empty()).count();
+                let subtitled = extra.values().filter(|c| !c[2].is_empty()).count();
+                out!(
+                    "{subtitled} sounds have subtitles, {known} a speaker ({} line codes read from the design script in {})",
+                    design.len(),
+                    docs.as_deref().map_or("nowhere".into(), |d| d.display().to_string())
+                );
+            }
+            let (n_wav, secs) = rows.iter().filter(|r| r.tag == Tag::WAVE).fold((0, 0.0), |(n, s), r| (n + 1, s + r.seconds));
+            let n_png = rows.len() - n_wav;
+            out!(
+                "exported {n_wav} sounds ({:.1} minutes) and {n_png} bitmaps from {} containers into {}; index: {}",
+                secs / 60.0,
+                files.len(),
+                out.display(),
+                index.display()
+            );
+        }
     }
     Ok(ExitCode::SUCCESS)
 }

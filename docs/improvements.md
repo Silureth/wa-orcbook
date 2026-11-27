@@ -6,7 +6,13 @@ from separate files that the engine loads in place of a resource.
 
 They share one engine feature, so that comes first.
 
-## 0. Override packs (the shared base)
+## 0. Override packs (the shared base) — done
+
+Built: see the README's "Override packs" section and
+`crates/wa-engine/src/overrides.rs`. The layout ended up as
+`override/<container>/{wave,bmap}/<name>.{wav,png}`, with `0x<id>` for
+unnamed or ambiguous names, and `wa-tool export` writes it. The plan as
+first written:
 
 An override folder next to the game data, for example
 `override/<container>/<TAG>/<name>.<ext>`:
@@ -25,6 +31,11 @@ Effort: small (a lookup in `Libraries` plus WAV/PNG decoding).
 
 Some voice lines are temporary text-to-speech recordings that were never
 re-recorded. The known example is meeting Gazlowe for the first time.
+
+**Now available:** `wa-tool export ../W4 --sounds` writes `index.csv` with
+each sound's animation, subtitle text and speaker, so candidates come with
+who says what. Gazlowe's first meeting is page 8 (`warcr008`, `A08_01`:
+"Ruptured Bleemseal…").
 
 **Finding them.** Nothing in the data marks them, so measure the audio:
 

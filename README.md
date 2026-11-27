@@ -55,6 +55,40 @@ cargo build --release -p orcbook --target x86_64-pc-windows-gnu
   `/run/user`. It also turns off its own window decorations there, because
   WSLg's compositor crashes on them.
 
+### Override packs (replacing sounds and pictures)
+
+Put replacement files in an `override` folder next to BOOK.INI; the game
+data stays untouched. orcbook loads it at start (`--overrides DIR` for
+another folder, `--no-overrides` to ignore it) and reports files it can't
+use.
+
+```text
+override/<container>/wave/<name>.wav   a sound: integer PCM WAV, any rate, mono or stereo
+override/<container>/bmap/<name>.png   a picture: an 8-bit indexed PNG keeps the game's
+                                       colours exactly; other PNGs are matched to the palette
+```
+
+The easiest start is `wa-tool export`, which writes every sound and picture
+in this layout with the right names. Edit a file, then copy it with its two
+folders into `override/`:
+
+```sh
+wa-tool export ../W4 --sounds -o out/audio    # 3,242 sounds + out/audio/index.csv
+wa-tool export ../W4/Warcr005 --images -o out/pics
+mkdir -p ../override/warcr005/wave && cp out/audio/warcr005/wave/WC05_06.wav ../override/warcr005/wave/
+```
+
+For sounds, `index.csv` says where each one is used and who speaks:
+
+| column | what it holds |
+|---|---|
+| `found_in`, `played_by` | the animation that holds the sound and those that play it (e.g. `C06_TowerGuards_Eye`: Eye on the tower guards) |
+| `line_codes`, `subtitles` | the subtitles shown while it plays, with their line codes from the design script |
+| `speaker`, `speaker_source` | from the subtitle colour (Thrall's is distinct) and the design script in `Warcraftdocs` (Russian; names translated, the original in `speaker_ru`) |
+| `dialogue` | `speaker: line` for each subtitle |
+
+See `crates/wa-engine/src/overrides.rs` for the exact rules.
+
 ## Layout
 
 - `crates/wa-rsc`: library for reading `.rsc` containers.
@@ -90,6 +124,8 @@ $T info   ../W4/Warcr001/Warcr001.rsc   # summary per tag
 $T list   ../W4/Warcr001/Warcr001.rsc --tag ANIM
 $T symbols ../W4/Warcr125/warcr125.rsc --tag EVNT   # engine built-in names
 $T extract ../W4 -o out                # raw payloads (+ .txt for strings)
+$T export  ../W4 --sounds -o out/audio # every sound, in the override layout, + index.csv (who says what)
+$T export  ../W4 --images -o out/pics  # every bitmap as an indexed PNG, in the override layout
 $T sounds  ../W4 -o out                # every sound as 16-bit WAV
 $T images  ../W4 -o out                # every bitmap as PNG
 $T images  ../W4/Warcr211 --palette ../W4/Warcr001/Warcr001.rsc   # shared sprites need a scene palette

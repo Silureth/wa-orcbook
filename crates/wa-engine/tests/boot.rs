@@ -435,3 +435,39 @@ fn cutscene_keeps_its_colours_after_a_pause() {
     let lit = e.world.palette.output().iter().filter(|c| **c != [0, 0, 0]).count();
     assert!(lit > 200, "the video's palette is back ({lit} of 256 colours lit)");
 }
+
+/// An override pack replaces page 2's background (an indexed PNG, used as
+/// palette indices) and its ambience (a WAV), found by container and name.
+#[test]
+fn override_pack_replaces_a_background_and_a_sound() {
+    let Some(book) = book() else { return };
+    let dir = std::env::temp_dir().join(format!("orcbook-pack-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("Warcr002/bmap")).unwrap();
+    std::fs::create_dir_all(dir.join("warcr002/WAVE")).unwrap();
+    let mut enc = png::Encoder::new(std::fs::File::create(dir.join("Warcr002/bmap/Background.png")).unwrap(), 1280, 480);
+    enc.set_color(png::ColorType::Indexed);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_palette(vec![0; 768]);
+    enc.write_header().unwrap().write_image_data(&vec![7; 1280 * 480]).unwrap();
+    let pcm = wa_audio::Pcm { sample_rate: 22050, channels: 1, samples: vec![1000; 22050] };
+    wa_audio::write_wav(std::fs::File::create(dir.join("warcr002/WAVE/p02amb.wav")).unwrap(), &pcm).unwrap();
+
+    let mut e = Engine::new(book);
+    assert_eq!(e.load_overrides(&dir).unwrap(), 2);
+    e.enable_service_menu();
+    e.vm.budget = Some(10_000_000);
+    assert_eq!(e.boot(None), 0);
+    e.run_for(1000, 5);
+    press(&mut e, (88, 160), true); // Adventure Pages: 2
+    press(&mut e, (88, 160), false);
+    e.run_for(8000, 5);
+    std::fs::remove_dir_all(&dir).ok();
+
+    let bg = e.world.stage.background.as_ref().expect("a background");
+    assert!(bg.data.iter().all(|&p| p == 7), "the background is the override");
+    let amb = e.world.libraries.find(Tag::WAVE, 0x07FB).map(|(l, _)| l.id);
+    assert_eq!(amb, Some(2), "P02Amb comes from page 2");
+    let clip = e.world.wave_clip(0x07FB).expect("P02Amb");
+    assert_eq!((clip.rate, clip.channels, clip.samples.len()), (22050, 1, 22050), "the sound is the override");
+    assert!(e.world.overrides.as_ref().unwrap().problems.lock().unwrap().is_empty());
+}

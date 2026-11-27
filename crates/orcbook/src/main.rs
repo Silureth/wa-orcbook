@@ -61,6 +61,13 @@ struct Args {
     /// correcting them.
     #[arg(long)]
     original_data_bugs: bool,
+    /// Folder of replacement bitmaps and sounds (an override pack; see
+    /// `wa-tool export`). Default: `override` next to BOOK.INI, if it exists.
+    #[arg(long, value_name = "DIR", conflicts_with = "no_overrides")]
+    overrides: Option<PathBuf>,
+    /// Ignore any override pack.
+    #[arg(long)]
+    no_overrides: bool,
 }
 
 struct App {
@@ -124,6 +131,11 @@ impl App {
     /// drop it), so it doesn't grow for the whole session.
     fn flush_trace(&mut self) {
         use std::io::Write;
+        if let Some(o) = &self.engine.world.overrides {
+            for p in std::mem::take(&mut *o.problems.lock().unwrap_or_else(|e| e.into_inner())) {
+                eprintln!("override: {p}");
+            }
+        }
         let entries = std::mem::take(&mut self.engine.world.trace);
         let Some(out) = self.trace.as_mut() else { return };
         let world = &self.engine.world;
@@ -314,6 +326,14 @@ fn main() -> Result<()> {
     let book = Book::open(&ini).with_context(|| format!("opening {}", ini.display()))?;
     let mut engine = Engine::new(book);
     engine.world.fix_data = !args.original_data_bugs;
+    if !args.no_overrides {
+        let default = engine.world.book.root.join("override");
+        let dir = args.overrides.clone().or_else(|| default.is_dir().then_some(default));
+        if let Some(dir) = dir {
+            let n = engine.load_overrides(&dir).with_context(|| format!("reading overrides in {}", dir.display()))?;
+            eprintln!("{n} override files from {}", dir.display());
+        }
+    }
     if args.service_menu {
         engine.enable_service_menu();
     }

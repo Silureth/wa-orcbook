@@ -220,6 +220,9 @@ impl World {
             }
             0x88D5 => {
                 let size = self.stage.size_of(a(0) as u16).or_else(|| {
+                    if self.overrides.is_some() {
+                        return self.bitmap(a(0) as u16).map(|p| (p.width, p.height));
+                    }
                     let b = self.libraries.bytes(Tag::BMAP, a(0) as u16)?;
                     let h = wa_gfx::BitmapHeader::parse(b).ok()?;
                     Some((h.width as i32, h.height as i32))
