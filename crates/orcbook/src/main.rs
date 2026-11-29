@@ -58,7 +58,8 @@ struct Args {
     trace: Option<PathBuf>,
     /// Show the game data's own bugs as the original engine does (the
     /// misplaced ON/OFF buttons in the sound menu, the temporary
-    /// text-to-speech voices on page 8) instead of correcting them.
+    /// text-to-speech voices on page 8, no save thumbnails in the Load
+    /// menu) instead of correcting them.
     #[arg(long)]
     original_data_bugs: bool,
     /// Folder of replacement bitmaps and sounds (an override pack; see

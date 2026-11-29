@@ -156,6 +156,16 @@ copied on write.
 4. Interpret the code.
 5. Restore fp and sp, and store the result at the caller's `sp − 4`.
 
+**Native stand-ins (ours, not the original's).** Before step 1 the VM asks
+the host (`Host::native_script`) whether it replaces the script; if so,
+its result goes to `sp − 4` directly. Arguments are read with `Vm::arg`:
+the first pushed is deepest. The engine uses this for one script whose
+compiled code was lost: `Menu_ShootLoad` (Warcr099 0x7715) compiles to
+just `return 0;`, because the developers disabled it and the compiler
+dropped what followed. Its source survives, so the engine does its job
+natively (save thumbnails in the Load menu; `fixes.rs`, off with the
+other data fixes).
+
 **Events.** `EVNT` resources bind engine messages (the resource id is the
 event id) to scripts. The layout is a 16-byte GUID of the plug-in that
 raises the event, then `u32 nargs, nargs × u32 argument type`, then

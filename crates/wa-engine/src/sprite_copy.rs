@@ -9,6 +9,7 @@
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::Arc;
 
+use wa_rsc::Tag;
 use wa_script::Vm;
 
 use crate::World;
@@ -102,9 +103,15 @@ impl World {
     pub(crate) fn load_sprite(&mut self, vm: &mut Vm, args: &[i32]) -> i32 {
         let a = |i: usize| args.get(i).copied().unwrap_or(0);
         let Some(name) = vm.strings.text(a(0)) else { return 0 };
+        self.load_sprite_file(&name, a(1).max(0) as u64)
+    }
+
+    /// LoadSprite's work: the sprite stored at `offset` in save-directory
+    /// file `name`, put on stage. Result: its id, or 0.
+    pub(crate) fn load_sprite_file(&mut self, name: &str, offset: u64) -> i32 {
         let read = (|| -> std::io::Result<Vec<u8>> {
-            let mut f = std::fs::File::open(self.save_dir().join(&name))?;
-            f.seek(SeekFrom::Start(a(1).max(0) as u64))?;
+            let mut f = std::fs::File::open(self.save_dir().join(name))?;
+            f.seek(SeekFrom::Start(offset))?;
             let mut buf = Vec::new();
             f.read_to_end(&mut buf)?;
             Ok(buf)
@@ -127,6 +134,86 @@ impl World {
         self.stage.add(Sprite { id: id as u16, group: group as u32, layer: layer as u16, x, y, w, h, pixels });
         id
     }
+
+    /// Menu_ShootLoad (Warcr099 0x7715), whose compiled code is only
+    /// `return 0;` (the developers disabled it, and the compiler dropped
+    /// the rest), done from its surviving source: put save slot `number`'s
+    /// thumbnail on stage, its colours matched to the current palette.
+    /// Result 1 if it did; the Load menu then draws it (Menu_Scroll_Slots).
+    pub(crate) fn load_save_thumbnail(&mut self, vm: &Vm, number: i32) -> i32 {
+        // Script globals (Warcr099's fixed layout): _MenuLastShotSprite
+        // (800) and the _MenuSlotsUsed array. A slot holds its thumbnail
+        // when its entry is _MenuLastShotSprite + slot (EraseGame only
+        // clears the entry; the file stays).
+        const LAST_SHOT_SPRITE: i32 = 0x13A5;
+        const SLOTS_USED: i32 = 0x1435;
+        let Some(sprite) = vm.read_i32(LAST_SHOT_SPRITE).map(|s| s + number) else { return 0 };
+        if number < 0 || vm.read_i32(SLOTS_USED + 4 * number) != Some(sprite) {
+            return 0;
+        }
+        // The file: String:FileSave and the slot as four digits.
+        let Some(base) = self.string_by_name("FileSave") else { return 0 };
+        let file = format!("{base}{:04}", number % 10000);
+        let Ok(bytes) = std::fs::read(self.save_dir().join(&file)) else { return 0 };
+        // [vars size][vars][palette 768][sprite]
+        let Some(size) = bytes.get(0..4).map(|b| i32::from_le_bytes(b.try_into().unwrap())) else { return 0 };
+        let offset = 4 + size.max(0) as usize;
+        let Some(saved) = bytes.get(offset..offset + 768) else { return 0 };
+        if self.load_sprite_file(&file, (offset + 768) as u64) != sprite {
+            return 0;
+        }
+        let trans = thumbnail_colours(saved, &self.palette.master);
+        if let Some(i) = self.stage.find(sprite as u16) {
+            let px = &mut self.stage.sprites[i].pixels;
+            for p in std::sync::Arc::make_mut(&mut px.data).iter_mut() {
+                *p = trans[*p as usize];
+            }
+        }
+        1
+    }
+
+    /// A string resource's text by its symbol name (e.g. `FileSave`).
+    fn string_by_name(&self, name: &str) -> Option<String> {
+        let id = self.libraries.ids().into_iter().find_map(|page| {
+            let lib = self.libraries.get(page)?;
+            lib.archive.symbols()?.group(Tag::STR)?.symbols.iter().find(|s| s.name == name).map(|s| s.id as u16)
+        })?;
+        let bytes = self.libraries.bytes(Tag::STR, id)?;
+        let len = u16::from_le_bytes([*bytes.first()?, *bytes.get(1)?]) as usize;
+        Some(wa_rsc::text::decode_cp1252(bytes.get(2..2 + len)?).trim_end_matches('\0').to_string())
+    }
+}
+
+/// Menu_ShootLoad's translation table: each colour of the palette the
+/// thumbnail was saved with → the current palette. Unchanged: 0, 255, the
+/// interface colours 21–85 and colours within distance² 12; otherwise the
+/// nearest of current colours 1–85 (the script's `max_idx` = 86).
+fn thumbnail_colours(saved: &[u8], current: &[[u8; 3]; 256]) -> [u8; 256] {
+    let mut trans = [0u8; 256];
+    trans[255] = 255;
+    for i in 1..255usize {
+        if (21..=85).contains(&i) {
+            trans[i] = i as u8;
+            continue;
+        }
+        let rgb = [saved[3 * i] as i32, saved[3 * i + 1] as i32, saved[3 * i + 2] as i32];
+        let dist = |c: [u8; 3]| (0..3).map(|k| (c[k] as i32 - rgb[k]).pow(2)).sum::<i32>();
+        let (mut best, mut best_dist) = (i, dist(current[i]));
+        if best_dist > 12 {
+            for (j, &c) in current.iter().enumerate().take(86).skip(1) {
+                let d = dist(c);
+                if d == 0 {
+                    best = j;
+                    break;
+                }
+                if d < best_dist {
+                    (best, best_dist) = (j, d);
+                }
+            }
+        }
+        trans[i] = best as u8;
+    }
+    trans
 }
 
 #[cfg(test)]
@@ -139,6 +226,27 @@ mod tests {
 
     fn engine() -> Engine {
         Engine::new(Book::parse("[Common]\r\n", PathBuf::from(".")))
+    }
+
+    #[test]
+    fn thumbnail_colours_follow_menu_shootload() {
+        let mut current = [[0u8; 3]; 256];
+        for (i, c) in current.iter_mut().enumerate() {
+            *c = [i as u8, i as u8, i as u8];
+        }
+        let mut saved: Vec<u8> = current.iter().flatten().copied().collect();
+        // Colour 100 was saved as grey 40, close to current colour 40.
+        saved[300..303].copy_from_slice(&[40, 40, 40]);
+        // Colour 30 (interface) changed, but interface colours never move.
+        saved[90..93].copy_from_slice(&[200, 0, 0]);
+        // Colour 120 changed by a hair (distance² ≤ 12): kept.
+        saved[360..363].copy_from_slice(&[121, 121, 121]);
+        let t = thumbnail_colours(&saved, &current);
+        assert_eq!((t[0], t[255]), (0, 255));
+        assert_eq!(t[100], 40, "nearest current colour (searched among 1–85)");
+        assert_eq!(t[30], 30);
+        assert_eq!(t[120], 120);
+        assert_eq!(t[200], 200, "unchanged colours map to themselves");
     }
 
     #[test]

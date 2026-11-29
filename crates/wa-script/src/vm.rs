@@ -42,6 +42,13 @@ pub trait Host {
     /// System function `id` (opcode 0x13) with its arguments in call order.
     fn call(&mut self, vm: &mut Vm, id: u32, args: &[i32]) -> i32;
     fn warn(&mut self, _warning: Warning) {}
+    /// A native stand-in for script `id`, called with `argc` arguments
+    /// (read them with [`Vm::arg`]): Some(result) replaces running the
+    /// script. For scripts whose compiled code was lost but whose job is
+    /// known from their source.
+    fn native_script(&mut self, _vm: &mut Vm, _id: u32, _argc: i32) -> Option<i32> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -241,6 +248,13 @@ impl Vm {
         self.depth
     }
 
+    /// Argument `i` (0 = first) of a script call with `argc` arguments, as
+    /// seen on entry to [`Vm::run_script`]: the caller pushed them in order,
+    /// so the first is deepest.
+    pub fn arg(&self, argc: i32, i: i32) -> i32 {
+        self.read_i32(self.sp + 4 * (argc - 1 - i)).unwrap_or(0)
+    }
+
     pub fn sp(&self) -> i32 {
         self.sp
     }
@@ -283,6 +297,12 @@ impl Vm {
     /// RunScript: set up the frame, interpret, store the result at the
     /// caller's sp − 4. `argc` = −1 means "trust the script's declaration".
     pub fn run_script(&mut self, host: &mut dyn Host, id: u32, argc: i32) {
+        if let Some(result) = host.native_script(self, id, argc) {
+            if !self.write_i32(self.sp - 4, result) {
+                host.warn(Warning::BadAddress { script: id, pc: 0, address: self.sp - 4 });
+            }
+            return;
+        }
         let Some(script) = host.script(id) else {
             host.warn(Warning::MissingScript { script: id });
             return;

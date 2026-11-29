@@ -442,6 +442,10 @@ impl Host for World {
         self.libraries.script(id)
     }
 
+    fn native_script(&mut self, vm: &mut Vm, id: u32, argc: i32) -> Option<i32> {
+        fixes::native_script(self, vm, id, argc)
+    }
+
     fn call(&mut self, vm: &mut Vm, id: u32, args: &[i32]) -> i32 {
         // FreeWalk listens to the animation tick and to AnimationEnd (it
         // subscribed before any page's EVNT bindings, so it goes first).

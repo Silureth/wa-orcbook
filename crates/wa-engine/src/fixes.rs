@@ -6,6 +6,8 @@
 
 use wa_rsc::Tag;
 
+use wa_script::Vm;
+
 use crate::World;
 use crate::sound::Clip;
 
@@ -50,4 +52,16 @@ pub(crate) fn silence_tts(w: &World, id: u16, clip: &mut Clip) {
     let mut samples = clip.samples.to_vec();
     samples[from..].fill(0);
     clip.samples = samples.into();
+}
+
+/// Native stand-ins for scripts whose compiled code was lost (see
+/// `Host::native_script`), by id and name so nothing else matches.
+/// Menu_ShootLoad: the Load menu's save thumbnails, which the developers
+/// disabled (the code also timed itself, so probably for speed on 1998
+/// PCs). Off with the other fixes, giving the original's empty corner.
+pub(crate) fn native_script(w: &mut World, vm: &mut Vm, id: u32, argc: i32) -> Option<i32> {
+    if !w.fix_data || id != 0x7715 || argc != 1 || w.libraries.name_of(Tag::SCRP, id) != Some("Menu_ShootLoad") {
+        return None;
+    }
+    Some(w.load_save_thumbnail(vm, vm.arg(argc, 0)))
 }

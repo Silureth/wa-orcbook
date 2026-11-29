@@ -501,3 +501,54 @@ fn samophlange_menu_tts_lines_are_silenced() {
     let other = id("A08_01");
     assert!(loud(&e.world.wave_clip(other).unwrap().samples) > 1000);
 }
+
+/// Save a game in slot 1 through the menus, then open the Load menu: it
+/// shows the slot's thumbnail at (410, 50). The developers disabled this
+/// (Menu_ShootLoad compiles to `return 0;`); the engine does its job from
+/// the surviving source. Moving to an empty slot removes the thumbnail,
+/// and with the data fixes off the Load menu stays as the original had it.
+#[test]
+fn load_menu_shows_save_thumbnails() {
+    let thumb_after = |fix: bool| -> Option<(usize, usize)> {
+        let mut e = open_page(2, (88, 160))?;
+        e.world.fix_data = fix;
+        let dir = std::env::temp_dir().join(format!("orcbook-thumb-{}-{fix}", std::process::id()));
+        e.set_ini("Common", "SaveDir", dir.to_str().unwrap());
+        e.run_for(8000, 5);
+        let click = |e: &mut Engine, at: (i32, i32), ms: i64| {
+            press(e, at, true);
+            press(e, at, false);
+            e.run_for(ms, 5);
+        };
+        let thumb = |e: &Engine| {
+            e.world.stage.sprites.iter().find(|s| (s.x, s.y, s.w, s.h) == (410, 50, 64, 48) && s.id != 800).map(|s| s.pixels.data.iter().filter(|&&p| p != 0).count())
+        };
+        // Inventory bar, the book, Save; slot 1, a name, SAVE.
+        for at in [(14, 20), (62, 45), (316, 195), (300, 188)] {
+            click(&mut e, at, 2000);
+        }
+        for c in "TEST".chars() {
+            let Engine { vm, world } = &mut e;
+            for m in [msg::KEY_DOWN, msg::KEY_CHAR, msg::KEY_UP] {
+                world.key(vm, m, c as i32, 1, 0);
+            }
+            e.run_for(200, 5);
+        }
+        click(&mut e, (168, 370), 3000);
+        assert!(dir.join("Save0001").exists(), "slot 1 saved");
+        // Inventory bar, the book, Load (slot 1 is selected).
+        for at in [(14, 20), (62, 45), (316, 140)] {
+            click(&mut e, at, 2000);
+        }
+        let on_slot_1 = thumb(&e).unwrap_or(0);
+        click(&mut e, (300, 168), 1000); // slot 2, empty
+        let on_slot_2 = thumb(&e).unwrap_or(0);
+        std::fs::remove_dir_all(&dir).ok();
+        Some((on_slot_1, on_slot_2))
+    };
+    let Some((slot1, slot2)) = thumb_after(true) else { return };
+    assert!(slot1 > 64 * 48 * 9 / 10, "slot 1's thumbnail is shown ({slot1} pixels)");
+    assert_eq!(slot2, 0, "an empty slot shows none");
+    let (orig1, _) = thumb_after(false).unwrap();
+    assert_eq!(orig1, 0, "the original shows no thumbnail");
+}
