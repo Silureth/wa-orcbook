@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "1.0.0"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -21,3 +21,12 @@ wa-smk = { path = "crates/wa-smk" }
 # builds fast enough to run the real-data tests and, later, the game.
 [profile.dev]
 opt-level = 1
+
+# Release downloads: smaller and a little faster (whole-program
+# optimisation, no debug symbols), at the cost of a slower build.
+# `cargo build --profile dist`.
+[profile.dist]
+inherits = "release"
+lto = true
+codegen-units = 1
+strip = true
