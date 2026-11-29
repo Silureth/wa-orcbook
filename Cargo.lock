@@ -1345,9 +1345,12 @@ dependencies = [
  "anyhow",
  "clap",
  "cpal",
+ "png",
  "pulseaudio",
  "softbuffer",
  "wa-engine",
+ "wa-gfx",
+ "wa-rsc",
  "winit",
 ]
 

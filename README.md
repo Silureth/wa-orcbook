@@ -23,8 +23,50 @@ game folder; the engine reads its `W4/` directory.
 
 ```sh
 cargo run --release -p orcbook -- /path/to/game        # the folder holding BOOK.INI and W4/
+```
+
+orcbook opens with a **launcher**, a settings screen in the game's own
+look: display (fullscreen or window), window size, sound, which cutscenes
+to play (the standard ones, or any other folder of them next to BOOK.INI
+or in W4, such as the leak's originals), data fixes, the override pack,
+the developers' service menu, and whether to show the launcher at all.
+Click a line to change it (right-click steps back), or use the arrow keys;
+Enter or PLAY starts the game. The choices are saved to `orcbook.ini` next
+to BOOK.INI (plain text; edit it by hand if you like).
+
+### Cutscene sets
+
+The leaked game exists with two sets of cutscene videos: the **original**
+1998 ones (18 files, 8–12 fps, some without sound) and the fan
+**Cutscenes Remaster** (all 20, cleaned up, with added sound). orcbook
+plays both.
+
+- **Standard** in the launcher means the folder BOOK.INI points at,
+  `W4\Cut_Scenes`: whichever set you put there.
+- To **switch between sets**, give the other one a folder of its own,
+  next to it in `W4` (or next to BOOK.INI, or inside `W4\Cut_Scenes`),
+  keeping the file names:
+
+  ```text
+  W4\Cut_Scenes\            the remastered files (Mix_complete01.smk, …)
+  W4\original_Cut_Scenes\   the original files, same names
+  ```
+
+  The launcher's Cutscenes line then offers `original_Cut_Scenes` next
+  to Standard; `--cutscenes original_Cut_Scenes` does the same from the
+  command line. Any folder of `.smk` files with those names works, and
+  cutscenes missing from a set (the originals lack 17 and 22) play from
+  the standard folder.
+- **"Standard (no other set)"** means no second folder was found; if you
+  copied one set over the other in `W4\Cut_Scenes`, that set is the only
+  one.
+
+Command-line options override the saved settings for one run, and skip
+the launcher (`--launcher` shows it anyway, `--no-launcher` never):
+
+```sh
 cargo run --release -p orcbook -- .. --window --scale 3
-cargo run --release -p orcbook -- .. --service-menu    # the developers' launcher
+cargo run --release -p orcbook -- .. --service-menu    # the developers' service menu
 cargo run --release -p orcbook -- .. --trace trace.txt # log what the engine does, for bug reports
 cargo run --release -p orcbook -- .. --cutscenes original_Cut_Scenes  # another cutscene set, e.g. the leak's originals
 ```
@@ -38,9 +80,9 @@ cargo build --release -p orcbook --target x86_64-pc-windows-gnu
 # → target/x86_64-pc-windows-gnu/release/orcbook.exe; run it from the game folder or pass the folder
 ```
 
-- **Fullscreen or windowed:** fullscreen unless BOOK.INI says
-  `RunInWindow=1`; `--window` / `--fullscreen` override. F11 or Alt+Enter
-  toggles.
+- **Fullscreen or windowed:** as set in the launcher (by default
+  fullscreen unless BOOK.INI says `RunInWindow=1`); `--window` /
+  `--fullscreen` override. F11 or Alt+Enter toggles.
 - **Scaling:** the picture keeps its 4:3 shape, at whole multiples when it
   fits.
 - **Data fixes:** a few bugs and unfinished bits in the game data, which

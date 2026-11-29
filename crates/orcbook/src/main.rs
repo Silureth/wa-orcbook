@@ -4,6 +4,8 @@
 
 mod audio;
 mod keys;
+mod launcher;
+mod settings;
 mod screen;
 
 use std::num::NonZeroU32;
@@ -22,6 +24,7 @@ use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 use screen::Layout;
+use settings::Settings;
 
 /// How often the engine clock advances (the original polled every ≥ 10 ms).
 const TICK: Duration = Duration::from_millis(5);
@@ -46,9 +49,9 @@ struct Args {
     /// Run fullscreen.
     #[arg(long)]
     fullscreen: bool,
-    /// Window size as a multiple of 640×480.
-    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..=8))]
-    scale: u32,
+    /// Window size as a multiple of 640×480 (default 2).
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=8))]
+    scale: Option<u32>,
     /// No sound.
     #[arg(long)]
     mute: bool,
@@ -75,10 +78,69 @@ struct Args {
     /// folder, the game folder or its W4 folder.
     #[arg(long, value_name = "DIR")]
     cutscenes: Option<PathBuf>,
+    /// Show the launcher (settings screen) even if orcbook.ini says not to
+    /// or other options are given.
+    #[arg(long, conflicts_with = "no_launcher")]
+    launcher: bool,
+    /// Start the game straight away, without the launcher.
+    #[arg(long)]
+    no_launcher: bool,
+}
+
+impl Args {
+    /// Any option that sets up the game: then the launcher is skipped
+    /// (scripted and developer runs), unless --launcher is given.
+    fn sets_up_the_game(&self) -> bool {
+        self.service_menu
+            || self.page.is_some()
+            || self.window
+            || self.fullscreen
+            || self.scale.is_some()
+            || self.mute
+            || self.original_data_bugs
+            || self.overrides.is_some()
+            || self.no_overrides
+            || self.cutscenes.is_some()
+    }
+
+    /// The saved settings with this run's command-line options on top.
+    fn apply_to(&self, s: &Settings) -> Settings {
+        let mut s = s.clone();
+        if self.window {
+            s.fullscreen = false;
+        }
+        if self.fullscreen {
+            s.fullscreen = true;
+        }
+        if let Some(n) = self.scale {
+            s.scale = n;
+        }
+        if self.mute {
+            s.sound = false;
+        }
+        if self.original_data_bugs {
+            s.fix_data = false;
+        }
+        if self.no_overrides {
+            s.overrides = false;
+        }
+        if let Some(d) = &self.cutscenes {
+            s.cutscenes = d.to_string_lossy().into_owned();
+        }
+        if self.service_menu {
+            s.service_menu = true;
+        }
+        s
+    }
 }
 
 struct App {
-    engine: Engine,
+    /// Until Play: the launcher, and the game not yet started.
+    launcher: Option<launcher::Launcher>,
+    engine: Option<Engine>,
+    book: Book,
+    args: Args,
+    audio: Option<audio::Output>,
     start: Instant,
     title: String,
     scale: u32,
@@ -110,7 +172,7 @@ impl App {
         let window = Rc::new(event_loop.create_window(attrs)?);
         let context = softbuffer::Context::new(window.clone()).map_err(|e| anyhow::anyhow!("{e}"))?;
         let surface = softbuffer::Surface::new(&context, window.clone()).map_err(|e| anyhow::anyhow!("{e}"))?;
-        window.set_cursor_visible(false);
+        window.set_cursor_visible(self.launcher.is_some());
         let size = window.inner_size();
         self.layout = Layout::new(size.width, size.height);
         self.window = Some(window);
@@ -126,7 +188,11 @@ impl App {
             self.layout = Layout::new(size.width, size.height);
         }
         surface.resize(w, h).map_err(|e| anyhow::anyhow!("{e}"))?;
-        let (pixels, palette) = self.engine.render();
+        let (pixels, palette) = match (&self.launcher, &self.engine) {
+            (Some(l), _) => l.render(),
+            (None, Some(e)) => e.render(),
+            (None, None) => return Ok(()),
+        };
         let mut buffer = surface.buffer_mut().map_err(|e| anyhow::anyhow!("{e}"))?;
         screen::present(&self.layout, &pixels, &palette, &mut buffer);
         buffer.present().map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -138,14 +204,15 @@ impl App {
     /// drop it), so it doesn't grow for the whole session.
     fn flush_trace(&mut self) {
         use std::io::Write;
-        if let Some(o) = &self.engine.world.overrides {
+        let Some(engine) = self.engine.as_mut() else { return };
+        if let Some(o) = &engine.world.overrides {
             for p in std::mem::take(&mut *o.problems.lock().unwrap_or_else(|e| e.into_inner())) {
                 eprintln!("override: {p}");
             }
         }
-        let entries = std::mem::take(&mut self.engine.world.trace);
+        let entries = std::mem::take(&mut engine.world.trace);
         let Some(out) = self.trace.as_mut() else { return };
-        let world = &self.engine.world;
+        let world = &engine.world;
         for t in &entries {
             if let wa_engine::Trace::Event { event, .. } = t {
                 let name = world.name(wa_engine::Tag::EVNT, *event);
@@ -159,6 +226,9 @@ impl App {
 
     fn toggle_fullscreen(&mut self) {
         self.fullscreen = !self.fullscreen;
+        if let Some(l) = self.launcher.as_mut() {
+            l.settings.fullscreen = self.fullscreen;
+        }
         if let Some(w) = &self.window {
             w.set_fullscreen(self.fullscreen.then_some(Fullscreen::Borderless(None)));
         }
@@ -170,9 +240,106 @@ impl App {
     fn close_requested(&mut self, event_loop: &ActiveEventLoop) {
         let again = self.last_close.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
         self.last_close = Some(Instant::now());
-        if again || self.engine.send(msg::QUIT_REQUEST, &[]) == 0 {
+        let Some(engine) = self.engine.as_mut() else {
+            event_loop.exit();
+            return;
+        };
+        if again || engine.send(msg::QUIT_REQUEST, &[]) == 0 {
             event_loop.exit();
         }
+    }
+
+    /// Apply the launcher's window settings (fullscreen, size).
+    fn apply_window_settings(&mut self) {
+        let Some(l) = &self.launcher else { return };
+        self.fullscreen = l.settings.fullscreen;
+        self.scale = l.settings.scale;
+        if let Some(w) = &self.window {
+            w.set_fullscreen(self.fullscreen.then_some(Fullscreen::Borderless(None)));
+            if !self.fullscreen {
+                let _ = w.request_inner_size(PhysicalSize::new(screen::W * self.scale, screen::H * self.scale));
+            }
+            w.request_redraw();
+        }
+    }
+
+    fn launcher_action(&mut self, action: launcher::Action, event_loop: &ActiveEventLoop) {
+        match action {
+            launcher::Action::Redraw => {
+                if let Some(w) = &self.window {
+                    w.request_redraw();
+                }
+            }
+            launcher::Action::Window => self.apply_window_settings(),
+            launcher::Action::Quit => event_loop.exit(),
+            launcher::Action::Play => {
+                if let Err(e) = self.start_game() {
+                    self.error = Some(e);
+                    event_loop.exit();
+                }
+            }
+        }
+    }
+
+    /// Leave the launcher (saving its settings) or skip it: set up the
+    /// engine from the settings and this run's options, and boot the game.
+    fn start_game(&mut self) -> Result<()> {
+        let saved = match self.launcher.take() {
+            Some(l) => {
+                let path = Settings::path(&self.book);
+                if let Err(e) = l.settings.save(&path) {
+                    eprintln!("could not save {}: {e}", path.display());
+                }
+                l.settings
+            }
+            None => Settings::load(&self.book),
+        };
+        let s = self.args.apply_to(&saved);
+        let mut engine = Engine::new(self.book.clone());
+        engine.world.fix_data = s.fix_data;
+        if !s.cutscenes.is_empty() {
+            let (dir, root) = (PathBuf::from(&s.cutscenes), engine.world.book.root.clone());
+            match [dir.clone(), root.join(&dir), root.join("W4").join(&dir)].into_iter().find(|d| d.is_dir()) {
+                Some(found) => {
+                    let n = engine.use_cutscene_folder(&found).with_context(|| format!("reading {}", found.display()))?;
+                    eprintln!("{n} cutscenes from {}", found.display());
+                }
+                None if self.args.cutscenes.is_some() => anyhow::bail!("cutscene folder {} not found", dir.display()),
+                None => eprintln!("cutscene folder {} not found; using the standard ones", dir.display()),
+            }
+        }
+        if s.overrides {
+            let default = engine.world.book.root.join("override");
+            let dir = self.args.overrides.clone().or_else(|| default.is_dir().then_some(default));
+            if let Some(dir) = dir {
+                let n = engine.load_overrides(&dir).with_context(|| format!("reading overrides in {}", dir.display()))?;
+                eprintln!("{n} override files from {}", dir.display());
+            }
+        }
+        if s.service_menu {
+            engine.enable_service_menu();
+        }
+        // A guard against runaway scripts: instructions per event.
+        engine.vm.budget = Some(10_000_000);
+        if s.sound {
+            match audio::start(engine.world.sound.clone()) {
+                Ok(out) => {
+                    eprintln!("sound: {}", out.description);
+                    self.audio = Some(out);
+                }
+                Err(e) => eprintln!("no sound: {e:#}"),
+            }
+        }
+        let status = engine.boot(self.args.page);
+        anyhow::ensure!(status == 0, "the start page failed to load (status {status})");
+        self.engine = Some(engine);
+        self.start = Instant::now();
+        self.system_cursor = false;
+        if let Some(w) = &self.window {
+            w.set_cursor_visible(false);
+        }
+        self.flush_trace();
+        Ok(())
     }
 
     fn keyboard(&mut self, event: KeyEvent) {
@@ -188,8 +355,9 @@ impl App {
         if alt {
             return;
         }
+        let Some(engine) = self.engine.as_mut() else { return };
         let Some(vk) = keys::virtual_key(code) else { return };
-        let Engine { vm, world } = &mut self.engine;
+        let Engine { vm, world } = engine;
         if down {
             // lParam's high word: bit 14 = the key was already down.
             let flags = if event.repeat { 0x4000 } else { 0 };
@@ -238,8 +406,12 @@ impl ApplicationHandler for App {
                 let (x, y) = self.layout.game_point(position.x, position.y);
                 if (x, y) != self.mouse {
                     self.mouse = (x, y);
-                    let Engine { vm, world } = &mut self.engine;
-                    world.mouse_move(vm, x, y);
+                    if let Some(l) = self.launcher.as_mut() {
+                        let a = l.mouse_move(x, y);
+                        self.launcher_action(a, event_loop);
+                    } else if let Some(Engine { vm, world }) = self.engine.as_mut() {
+                        world.mouse_move(vm, x, y);
+                    }
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
@@ -249,8 +421,34 @@ impl ApplicationHandler for App {
                     _ => return,
                 };
                 let (x, y) = self.mouse;
-                let Engine { vm, world } = &mut self.engine;
-                world.mouse_button(vm, x, y, right, state == ElementState::Pressed);
+                if let Some(l) = self.launcher.as_mut() {
+                    if state == ElementState::Pressed {
+                        let a = l.click(x, y, right);
+                        self.launcher_action(a, event_loop);
+                    }
+                } else if let Some(Engine { vm, world }) = self.engine.as_mut() {
+                    world.mouse_button(vm, x, y, right, state == ElementState::Pressed);
+                }
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if self.launcher.is_some() => {
+                let key = match event.physical_key {
+                    PhysicalKey::Code(KeyCode::ArrowUp) => Some(launcher::Key::Up),
+                    PhysicalKey::Code(KeyCode::ArrowDown) => Some(launcher::Key::Down),
+                    PhysicalKey::Code(KeyCode::ArrowLeft) => Some(launcher::Key::Left),
+                    PhysicalKey::Code(KeyCode::ArrowRight) => Some(launcher::Key::Right),
+                    PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => Some(launcher::Key::Enter),
+                    PhysicalKey::Code(KeyCode::Space) => Some(launcher::Key::Space),
+                    PhysicalKey::Code(KeyCode::Escape) => Some(launcher::Key::Escape),
+                    _ => None,
+                };
+                if event.state == ElementState::Pressed {
+                    if self.modifiers.alt_key() && key == Some(launcher::Key::Enter) || event.physical_key == PhysicalKey::Code(KeyCode::F11) {
+                        self.toggle_fullscreen();
+                    } else if let (Some(k), Some(l)) = (key, self.launcher.as_mut()) {
+                        let a = l.key(k);
+                        self.launcher_action(a, event_loop);
+                    }
+                }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => self.keyboard(event),
             _ => {}
@@ -258,17 +456,22 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(engine) = self.engine.as_mut() else {
+            // The launcher only changes on input.
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        };
         let now = self.start.elapsed().as_millis() as i64;
-        self.engine.tick(now);
+        engine.tick(now);
+        let (exit, system) = (engine.world.exit, engine.world.cursor.sprite == 0);
         self.flush_trace();
-        if self.engine.world.exit {
+        if exit {
             event_loop.exit();
             return;
         }
         if let Some(w) = &self.window {
             // SetCursor(0) asks for the system cursor; otherwise the game
             // draws its own.
-            let system = self.engine.world.cursor.sprite == 0;
             if system != self.system_cursor {
                 self.system_cursor = system;
                 w.set_cursor_visible(system);
@@ -331,58 +534,37 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let ini = if args.game.is_dir() { args.game.join("BOOK.INI") } else { args.game.clone() };
     let book = Book::open(&ini).with_context(|| format!("opening {}", ini.display()))?;
-    let mut engine = Engine::new(book);
-    engine.world.fix_data = !args.original_data_bugs;
-    if let Some(dir) = &args.cutscenes {
-        let root = engine.world.book.root.clone();
-        let found = [dir.clone(), root.join(dir), root.join("W4").join(dir)].into_iter().find(|d| d.is_dir());
-        let Some(found) = found else { anyhow::bail!("cutscene folder {} not found", dir.display()) };
-        let n = engine.use_cutscene_folder(&found).with_context(|| format!("reading {}", found.display()))?;
-        eprintln!("{n} cutscenes from {}", found.display());
-    }
-    if !args.no_overrides {
-        let default = engine.world.book.root.join("override");
-        let dir = args.overrides.clone().or_else(|| default.is_dir().then_some(default));
-        if let Some(dir) = dir {
-            let n = engine.load_overrides(&dir).with_context(|| format!("reading overrides in {}", dir.display()))?;
-            eprintln!("{n} override files from {}", dir.display());
-        }
-    }
-    if args.service_menu {
-        engine.enable_service_menu();
-    }
-    // A guard against runaway scripts: instructions per event.
-    engine.vm.budget = Some(10_000_000);
-
-    let windowed = engine.world.ini_get("Common", "RunInWindow").is_some_and(|v| v.trim() != "0");
-    let fullscreen = args.fullscreen || !(args.window || windowed);
-    let title = engine.world.ini_get("Common", "WindowTitle").unwrap_or_else(|| "Warcraft Adventures".into());
-
-    let audio = if args.mute {
-        None
-    } else {
-        match audio::start(engine.world.sound.clone()) {
-            Ok(out) => {
-                eprintln!("sound: {}", out.description);
-                Some(out)
-            }
+    let saved = Settings::load(&book);
+    let show_launcher = !args.no_launcher && (args.launcher || (saved.show_launcher && !args.sets_up_the_game()));
+    let launcher = if show_launcher {
+        match launcher::Launcher::new(&book, saved.clone()) {
+            Ok(l) => Some(l),
             Err(e) => {
-                eprintln!("no sound: {e:#}");
+                eprintln!("no launcher ({e:#}); starting the game");
                 None
             }
         }
+    } else {
+        None
     };
-
-    let status = engine.boot(args.page);
-    anyhow::ensure!(status == 0, "the start page failed to load (status {status})");
+    let window = args.apply_to(&saved);
+    let title = book.section("Common").and_then(|s| s.get("WindowTitle")).unwrap_or("Warcraft Adventures").to_string();
+    let trace = match &args.trace {
+        Some(p) => Some(std::io::BufWriter::new(std::fs::File::create(p).with_context(|| format!("creating {}", p.display()))?)),
+        None => None,
+    };
 
     let event_loop = event_loop()?;
     let mut app = App {
-        engine,
+        launcher,
+        engine: None,
+        book,
+        args,
+        audio: None,
         start: Instant::now(),
         title,
-        scale: args.scale,
-        fullscreen,
+        scale: window.scale,
+        fullscreen: window.fullscreen,
         window: None,
         surface: None,
         layout: Layout::new(screen::W, screen::H),
@@ -393,23 +575,22 @@ fn main() -> Result<()> {
         last_close: None,
         error: None,
         wslg,
-        trace: match &args.trace {
-            Some(p) => Some(std::io::BufWriter::new(std::fs::File::create(p).with_context(|| format!("creating {}", p.display()))?)),
-            None => None,
-        },
+        trace,
     };
-    app.flush_trace();
+    if app.launcher.is_none() {
+        app.start_game()?;
+    }
     event_loop.run_app(&mut app)?;
-    if let Some(out) = app.trace.as_mut() {
+    if let (Some(out), Some(engine)) = (app.trace.as_mut(), app.engine.as_ref()) {
         use std::io::Write;
-        let w = &app.engine.world;
+        let w = &engine.world;
         let _ = writeln!(out, "\nnot implemented ({} services):", w.unhandled.len());
         for (id, n) in &w.unhandled {
             let _ = writeln!(out, "  {id:#06x} {:<24} x{n}", w.name(wa_engine::Tag::EVNT, *id));
         }
         let _ = out.flush();
     }
-    drop(audio);
+    drop(app.audio.take());
     match app.error {
         Some(e) => Err(e),
         None => Ok(()),

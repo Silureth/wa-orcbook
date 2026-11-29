@@ -133,4 +133,6 @@ The files in `W4\Cut_Scenes` are the fan "Cutscenes Remaster Project"
 (the files are dated 2016–2025), not the leak's originals. They run at 12 fps and use Bink audio
 (DCT) inside Smacker, which the old SMACKW32.DLL can't play. That's why
 the remaster's FAQ says PlayWin needs a newer Smacker DLL. orcbook
-decodes them itself (`docs/smacker.md`), so it needs no DLL.
+decodes them itself (`docs/smacker.md`), so it needs no DLL. It also
+plays the leak's original cutscenes (Smacker DPCM audio); the README's
+"Cutscene sets" section explains how to keep both and switch.

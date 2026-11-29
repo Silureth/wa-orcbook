@@ -11,6 +11,8 @@ path = "src/main.rs"
 
 [dependencies]
 wa-engine.workspace = true
+wa-rsc.workspace = true
+wa-gfx.workspace = true
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 winit = "0.30.13"
@@ -24,3 +26,6 @@ pulseaudio = "0.3.2"
 
 [target.'cfg(not(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))))'.dependencies]
 cpal = "0.18.2"
+
+[dev-dependencies]
+png = "0.17"
