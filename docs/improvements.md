@@ -1,8 +1,8 @@
 # Possible improvements
 
-Ideas beyond a faithful reimplementation. None of them is started. Each must be
-optional, and the original data must stay untouched: improvements come
-from separate files that the engine loads in place of a resource.
+Ideas beyond a faithful reimplementation. Each must be optional, and the
+original data must stay untouched: improvements come from separate files
+that the engine loads in place of a resource.
 
 They share one engine feature, so that comes first.
 
@@ -47,7 +47,8 @@ animations, the only sounds named `s…` and the only sounds with
 menu-string subtitles in the game, so this is the whole set.
 
 How they were found: not by acoustics. A ranking by flat or held pitch,
-format, bandwidth or DC offset put ordinary recordings on top (checked by listening). The giveaway was structural: menu-entry subtitles and `Menu…`
+format, bandwidth or DC offset put ordinary recordings on top (checked
+by listening). The giveaway was structural: menu-entry subtitles and `Menu…`
 animations instead of the design script's line codes, i.e. lines added
 late. (Afterwards, the four do share a fingerprint against Thrall's own
 lines: almost no energy below 300 Hz, strong 300–2500 Hz; but shouts and
