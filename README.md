@@ -26,6 +26,7 @@ cargo run --release -p orcbook -- /path/to/game        # the folder holding BOOK
 cargo run --release -p orcbook -- .. --window --scale 3
 cargo run --release -p orcbook -- .. --service-menu    # the developers' launcher
 cargo run --release -p orcbook -- .. --trace trace.txt # log what the engine does, for bug reports
+cargo run --release -p orcbook -- .. --cutscenes original_Cut_Scenes  # another cutscene set, e.g. the leak's originals
 ```
 
 **Windows:** build natively with `cargo build --release -p orcbook`, or

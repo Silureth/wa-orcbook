@@ -542,6 +542,28 @@ impl Engine {
         Ok(n)
     }
 
+    /// Play the cutscenes from another folder, e.g. the leak's original set
+    /// instead of the remaster: each BOOK.INI `[Smacks]` entry uses the
+    /// file of the same name (ignoring case) in `dir`, if there is one, and
+    /// its usual file otherwise. Returns how many were redirected.
+    pub fn use_cutscene_folder(&mut self, dir: &std::path::Path) -> std::io::Result<usize> {
+        let files: std::collections::HashMap<String, std::path::PathBuf> = std::fs::read_dir(dir)?
+            .flatten()
+            .map(|f| (f.file_name().to_string_lossy().to_lowercase(), f.path()))
+            .collect();
+        let dir = std::fs::canonicalize(dir)?;
+        let mut n = 0;
+        for (id, rel) in self.world.book.smacks() {
+            let name = rel.rsplit(['\\', '/']).next().unwrap_or(&rel).to_lowercase();
+            if let Some(path) = files.get(&name) {
+                let path = dir.join(path.file_name().unwrap_or_default());
+                self.set_ini("Smacks", &id.to_string(), &path.to_string_lossy());
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
     /// Start in the developers' service menu (page 99): `[Common] Debug=1`.
     pub fn enable_service_menu(&mut self) {
         self.set_ini("Common", "Debug", "1");

@@ -50,13 +50,13 @@ impl World {
     /// SmackerStart(id, x, y, unused, flags) → 1 if the video opened.
     pub fn smacker_start(&mut self, vm: &mut Vm, id: u32, x: i32, y: i32, flags: i32) -> i32 {
         // Through ini_get, so run-time settings can point a cutscene at
-        // another file.
+        // another file (an absolute path is used as it is).
         let Some(rel) = self.ini_get("Smacks", &id.to_string()).or_else(|| self.book.smacks().get(&id).cloned()) else {
             return 0;
         };
-        let opened = self
-            .book
-            .resolve(&rel)
+        let absolute = std::path::Path::new(&rel).is_absolute().then(|| std::path::PathBuf::from(&rel));
+        let opened = absolute
+            .or_else(|| self.book.resolve(&rel))
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|data| Smacker::parse(data).ok());
         let Some(smk) = opened else {

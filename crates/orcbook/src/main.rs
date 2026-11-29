@@ -69,6 +69,12 @@ struct Args {
     /// Ignore any override pack.
     #[arg(long)]
     no_overrides: bool,
+    /// Play the cutscenes from this folder instead of W4/Cut_Scenes, e.g.
+    /// the leak's original set: each cutscene uses the file of the same
+    /// name there, or its usual one if missing. Relative to the current
+    /// folder, the game folder or its W4 folder.
+    #[arg(long, value_name = "DIR")]
+    cutscenes: Option<PathBuf>,
 }
 
 struct App {
@@ -327,6 +333,13 @@ fn main() -> Result<()> {
     let book = Book::open(&ini).with_context(|| format!("opening {}", ini.display()))?;
     let mut engine = Engine::new(book);
     engine.world.fix_data = !args.original_data_bugs;
+    if let Some(dir) = &args.cutscenes {
+        let root = engine.world.book.root.clone();
+        let found = [dir.clone(), root.join(dir), root.join("W4").join(dir)].into_iter().find(|d| d.is_dir());
+        let Some(found) = found else { anyhow::bail!("cutscene folder {} not found", dir.display()) };
+        let n = engine.use_cutscene_folder(&found).with_context(|| format!("reading {}", found.display()))?;
+        eprintln!("{n} cutscenes from {}", found.display());
+    }
     if !args.no_overrides {
         let default = engine.world.book.root.join("override");
         let dir = args.overrides.clone().or_else(|| default.is_dir().then_some(default));

@@ -554,18 +554,18 @@ fn load_menu_shows_save_thumbnails() {
 }
 
 /// The leak's original cutscenes use Smacker's own audio codec (DPCM), not
-/// the remaster's Bink audio. Point cutscene 3 at the original file (if
-/// it's present in W4/original_Cut_Scenes) and check that page 103 plays
-/// it with sound.
+/// the remaster's Bink audio. Play them instead of the remaster (if they
+/// are present in W4/original_Cut_Scenes; 17 and 22 were never in the leak)
+/// and check that page 103 plays its cutscene with sound.
 #[test]
 fn original_cutscene_plays_with_sound() {
     let Some(book) = book() else { return };
-    let original = book.root.join("W4/original_Cut_Scenes/Mix_complete03.smk");
-    if !original.exists() {
+    let originals = book.root.join("W4/original_Cut_Scenes");
+    if !originals.join("Mix_complete03.smk").exists() {
         return;
     }
     let mut e = Engine::new(book);
-    e.set_ini("Smacks", "3", r"w4\original_Cut_Scenes\Mix_complete03.smk");
+    assert_eq!(e.use_cutscene_folder(&originals).unwrap(), 18, "all but 17 and 22");
     e.enable_service_menu();
     e.vm.budget = Some(10_000_000);
     assert_eq!(e.boot(None), 0);
