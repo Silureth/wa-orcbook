@@ -114,7 +114,7 @@ See `crates/wa-engine/src/overrides.rs` for the exact rules.
 - `crates/wa-script`: scripts (with their embedded source), event bindings, disassembler and the VM.
 - `crates/wa-engine`: the engine: BOOK.INI, pages, event bus, timers, input, buttons, palette, stage, animations, services.
 - `crates/wa-walk`: walk maps and the FreeWalk walker (pathfinding, 8-direction walking, portals).
-- `crates/wa-smk`: Smacker video (SMK2/SMK4) and Bink audio decoder for the cutscenes.
+- `crates/wa-smk`: Smacker video (SMK2/SMK4) and audio decoder for the cutscenes: Bink audio (the remastered set) and Smacker DPCM (the leak's original set).
 - `crates/wa-tool`: command-line inspector and extractor.
 - `crates/orcbook`: the player: window (winit + softbuffer), input, sound output.
 - `docs/rsc-format.md`: the container format, byte by byte.

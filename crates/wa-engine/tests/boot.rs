@@ -552,3 +552,30 @@ fn load_menu_shows_save_thumbnails() {
     let (orig1, _) = thumb_after(false).unwrap();
     assert_eq!(orig1, 0, "the original shows no thumbnail");
 }
+
+/// The leak's original cutscenes use Smacker's own audio codec (DPCM), not
+/// the remaster's Bink audio. Point cutscene 3 at the original file (if
+/// it's present in W4/original_Cut_Scenes) and check that page 103 plays
+/// it with sound.
+#[test]
+fn original_cutscene_plays_with_sound() {
+    let Some(book) = book() else { return };
+    let original = book.root.join("W4/original_Cut_Scenes/Mix_complete03.smk");
+    if !original.exists() {
+        return;
+    }
+    let mut e = Engine::new(book);
+    e.set_ini("Smacks", "3", r"w4\original_Cut_Scenes\Mix_complete03.smk");
+    e.enable_service_menu();
+    e.vm.budget = Some(10_000_000);
+    assert_eq!(e.boot(None), 0);
+    e.run_for(1000, 5);
+    press(&mut e, (47, 342), true); // Cut Scenes: 103
+    press(&mut e, (47, 342), false);
+    let mut capture = wa_engine::sound::Capture::new(22050, e.world.now);
+    e.run_for_capturing(10_000, 5, &mut capture);
+    assert!(!e.world.videos.is_empty() || e.world.libraries.get(103).is_some(), "the cutscene page ran");
+    let tail = &capture.samples[capture.samples.len() / 2..];
+    let rms = (tail.iter().map(|&s| (s * s) as f64).sum::<f64>() / tail.len() as f64).sqrt();
+    assert!(rms > 0.01, "the cutscene is audible (rms {rms:.4})");
+}

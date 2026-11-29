@@ -1,4 +1,4 @@
-# Cutscenes: Smacker video with Bink audio
+# Cutscenes: Smacker video with Bink or Smacker audio
 
 `W4/Cut_Scenes` holds 20 Smacker files (SMK2 and SMK4, 640×480). File
 dates from 2016–2025, 12 fps and 48 kHz stereo **Bink audio** show that
@@ -11,6 +11,15 @@ Implemented in `crates/wa-smk` from the public format description, and
 verified by decoding all 20 files (20,390 frames, 30.6 minutes of audio):
 - every frame's video bitstream is consumed to within one 32-bit word;
 - every audio chunk produces exactly its declared size.
+
+The leak's **original cutscenes** (18 files; `Mix_complete17` and `22`
+were never part of it) are SMK2 at 8–12 fps with Smacker's own audio
+codec, **Smacker DPCM**: mono, 22,050 Hz 8-bit or 22,050/44,100 Hz
+16-bit. `CS25_A/B/C` and `Mix_complete10` have no sound in the original;
+the remaster added it. All 18 decode: every video frame, and every audio
+chunk to exactly its declared size, with audio as long as the video
+(e.g. `Mix_complete01`: 240.5 s for 2,886 frames at 12 fps). orcbook plays
+either set; the codec comes from the track flags.
 
 `wa-tool smk <file> [--png-every N] [--wav out.wav]` decodes a file.
 
@@ -112,6 +121,26 @@ aligned to 32 bits. For a 48 kHz rate:
 
 **Trimming:** the last chunk of a file can hold more blocks than its
 declared size (Mix_Cs07). The excess is cut off.
+
+## Smacker DPCM (original cutscenes)
+
+**Chunk** (self-contained; no state carries over): u32 decoded size in
+bytes, then bits, least-significant first:
+1. 1 bit: data present (0 = no samples); 1 bit stereo; 1 bit 16-bit.
+2. Huffman trees: one per channel for 8-bit, two per channel (low byte,
+   then high byte) for 16-bit, channel 0 first. Each: a presence bit (an
+   absent tree decodes 0 without reading bits), the tree, one padding
+   bit. A tree is read depth-first: 1 = node (the 0-branch, then the
+   1-branch), 0 = leaf with an 8-bit value. A one-leaf tree decodes its
+   value without reading bits.
+3. The first sample of each channel, last channel first: 16 bits with
+   the two bytes swapped (16-bit, signed), or 8 bits (8-bit, unsigned).
+4. The rest: per sample, channels interleaved, a delta from the
+   channel's tree(s) (16-bit: low | high << 8) added to the previous
+   sample with 16- or 8-bit wrap-around.
+
+`wa_smk::dpcm::decode_chunk`; `AudioDecoder` picks Bink, DPCM or raw PCM
+from the track flags.
 
 ## Engine behaviour
 

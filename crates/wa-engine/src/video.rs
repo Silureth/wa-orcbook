@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use wa_script::Vm;
-use wa_smk::bink::BinkAudio;
+use wa_smk::AudioDecoder;
 use wa_smk::{Decoder, Smacker};
 
 use crate::stage::{Pixels, SCREEN_H, SCREEN_W};
@@ -30,26 +30,30 @@ pub struct Video {
     audio: Option<Audio>,
 }
 
-/// The video's soundtrack (the first Bink-audio track), fed to the mixer.
+/// The video's soundtrack, fed to the mixer: Bink audio in the remastered
+/// cutscenes, Smacker DPCM in the original ones.
 struct Audio {
     track: usize,
     rate: u32,
     channels: usize,
-    bink: BinkAudio,
+    decoder: AudioDecoder,
 }
 
 impl Audio {
     fn open(smk: &Smacker) -> Option<Audio> {
-        let t = smk.audio_tracks().into_iter().find(|t| t.bink_dct)?;
-        let channels = if t.stereo { 2 } else { 1 };
-        Some(Audio { track: t.index, rate: t.rate, channels, bink: BinkAudio::new(t.rate, channels) })
+        let (t, decoder) = smk.soundtrack()?;
+        Some(Audio { track: t.index, rate: t.rate, channels: if t.stereo { 2 } else { 1 }, decoder })
     }
 }
 
 impl World {
     /// SmackerStart(id, x, y, unused, flags) → 1 if the video opened.
     pub fn smacker_start(&mut self, vm: &mut Vm, id: u32, x: i32, y: i32, flags: i32) -> i32 {
-        let Some(rel) = self.book.smacks().get(&id).cloned() else { return 0 };
+        // Through ini_get, so run-time settings can point a cutscene at
+        // another file.
+        let Some(rel) = self.ini_get("Smacks", &id.to_string()).or_else(|| self.book.smacks().get(&id).cloned()) else {
+            return 0;
+        };
         let opened = self
             .book
             .resolve(&rel)
@@ -122,7 +126,7 @@ impl World {
                     if let Some(a) = v.audio.as_mut() {
                         let mut mixer = self.sound.lock().unwrap_or_else(|e| e.into_inner());
                         for (_, chunk) in f.audio.iter().filter(|(t, _)| *t == a.track) {
-                            if let Ok(pcm) = a.bink.decode_chunk(chunk) {
+                            if let Ok(pcm) = a.decoder.decode_chunk(chunk) {
                                 mixer.stream_push(id, a.rate, a.channels, &pcm);
                             }
                         }
@@ -140,7 +144,7 @@ impl World {
                     if (v.flags & FLAG_LOOP != 0) ^ ring {
                         v.decoder.rewind();
                         if let Some(a) = v.audio.as_mut() {
-                            a.bink = BinkAudio::new(a.rate, a.channels);
+                            a.decoder.reset();
                         }
                         v.started = self.now;
                         v.decoded = 0;

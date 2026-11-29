@@ -8,6 +8,7 @@
 
 pub mod bink;
 mod bits;
+pub mod dpcm;
 mod tree;
 
 use std::sync::Arc;
@@ -75,6 +76,50 @@ pub struct AudioTrack {
     pub bink_dct: bool,
     /// Bit 27: Bink audio, RDFT variant.
     pub bink_rdft: bool,
+}
+
+/// Decodes one audio track's chunks (see [`Frame::audio`]) to interleaved
+/// samples in −1..1: Bink audio (DCT) in the remastered cutscenes, Smacker
+/// DPCM in the original ones, or uncompressed PCM.
+pub enum AudioDecoder {
+    Bink { decoder: Box<bink::BinkAudio>, rate: u32, channels: usize },
+    Dpcm,
+    Pcm { sixteen_bit: bool },
+}
+
+impl AudioDecoder {
+    /// None for a codec we don't decode (Bink RDFT).
+    pub fn for_track(t: &AudioTrack) -> Option<AudioDecoder> {
+        if t.bink_dct {
+            let channels = if t.stereo { 2 } else { 1 };
+            Some(AudioDecoder::Bink { decoder: Box::new(bink::BinkAudio::new(t.rate, channels)), rate: t.rate, channels })
+        } else if t.bink_rdft {
+            None
+        } else if t.compressed {
+            Some(AudioDecoder::Dpcm)
+        } else {
+            Some(AudioDecoder::Pcm { sixteen_bit: t.sixteen_bit })
+        }
+    }
+
+    pub fn decode_chunk(&mut self, chunk: &[u8]) -> Result<Vec<f32>> {
+        let to_f32 = |s: i16| s as f32 / 32768.0;
+        Ok(match self {
+            AudioDecoder::Bink { decoder, .. } => decoder.decode_chunk(chunk)?,
+            AudioDecoder::Dpcm => dpcm::decode_chunk(chunk)?.into_iter().map(to_f32).collect(),
+            AudioDecoder::Pcm { sixteen_bit: true } => {
+                chunk.as_chunks::<2>().0.iter().map(|b| to_f32(i16::from_le_bytes(*b))).collect()
+            }
+            AudioDecoder::Pcm { sixteen_bit: false } => chunk.iter().map(|&b| (b as f32 - 128.0) / 128.0).collect(),
+        })
+    }
+
+    /// Start over (after a rewind): Bink carries state between chunks.
+    pub fn reset(&mut self) {
+        if let AudioDecoder::Bink { decoder, rate, channels } = self {
+            **decoder = bink::BinkAudio::new(*rate, *channels);
+        }
+    }
 }
 
 pub struct Smacker {
@@ -160,6 +205,11 @@ impl Smacker {
                 }
             })
             .collect()
+    }
+
+    /// The first audio track a decoder exists for, with that decoder.
+    pub fn soundtrack(&self) -> Option<(AudioTrack, AudioDecoder)> {
+        self.audio_tracks().into_iter().find_map(|t| Some((t, AudioDecoder::for_track(&t)?)))
     }
 
     /// A decoder positioned at the first frame.

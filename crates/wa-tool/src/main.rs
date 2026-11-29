@@ -744,8 +744,10 @@ fn smk(file: &Path, png_every: usize, wav: Option<&Path>, out: &Path) -> Result<
             if t.bink_dct { ", Bink audio (DCT)" } else if t.bink_rdft { ", Bink audio (RDFT)" } else if t.compressed { ", Smacker DPCM" } else { "" },
             "");
     }
-    let track = s.audio_tracks().into_iter().find(|t| t.bink_dct);
-    let mut bink = track.map(|t| wa_smk::bink::BinkAudio::new(t.rate, if t.stereo { 2 } else { 1 }));
+    let (track, mut audio) = match s.soundtrack() {
+        Some((t, a)) => (Some(t), Some(a)),
+        None => (None, None),
+    };
     let mut samples: Vec<f32> = Vec::new();
     let (mut size_ok, mut size_bad) = (0, 0);
     let mut d = s.decoder();
@@ -756,11 +758,14 @@ fn smk(file: &Path, png_every: usize, wav: Option<&Path>, out: &Path) -> Result<
     while let Some(f) = d.next_frame()? {
         worst = worst.max(f.video_bits_left.abs());
         audio_bytes += f.audio.iter().map(|(_, a)| a.len()).sum::<usize>();
-        if let (Some(b), Some(t)) = (bink.as_mut(), track) {
+        if let (Some(a), Some(t)) = (audio.as_mut(), track) {
             for (_, chunk) in f.audio.iter().filter(|(i, _)| *i == t.index) {
-                let pcm = b.decode_chunk(chunk).with_context(|| format!("audio in frame {}", f.index))?;
+                let pcm = a.decode_chunk(chunk).with_context(|| format!("audio in frame {}", f.index))?;
+                // The declared size, in bytes of the track's sample width
+                // (Bink always decodes to 16-bit).
                 let reported = u32::from_le_bytes(chunk[..4].try_into().unwrap()) as usize;
-                if reported == pcm.len() * 2 { size_ok += 1 } else { size_bad += 1 }
+                let width = if t.sixteen_bit || t.bink_dct { 2 } else { 1 };
+                if reported == pcm.len() * width { size_ok += 1 } else { size_bad += 1 }
                 samples.extend(pcm);
             }
         }
@@ -772,11 +777,12 @@ fn smk(file: &Path, png_every: usize, wav: Option<&Path>, out: &Path) -> Result<
     }
     out!("decoded {n} frames; max unread video bits in a frame: {worst}; audio data: {audio_bytes} bytes");
     if let Some(t) = track {
+        let ch = if t.stereo { 2 } else { 1 };
         let peak = samples.iter().fold(0f32, |m, &v| m.max(v.abs()));
         let rms = (samples.iter().map(|&v| (v * v) as f64).sum::<f64>() / samples.len().max(1) as f64).sqrt();
         let clipped = samples.iter().filter(|v| v.abs() > 1.0).count();
         out!("audio: {} samples/channel ({:.1} s), chunk sizes match {size_ok}/{}, peak {peak:.3}, rms {rms:.4}, clipped {clipped}",
-            samples.len() / 2, samples.len() as f64 / 2.0 / t.rate as f64, size_ok + size_bad);
+            samples.len() / ch, samples.len() as f64 / ch as f64 / t.rate as f64, size_ok + size_bad);
         if let Some(path) = wav {
             let pcm = wa_audio::Pcm {
                 sample_rate: t.rate,
