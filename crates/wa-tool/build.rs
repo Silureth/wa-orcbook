@@ -1,0 +1,16 @@
+//! On Windows targets, embed the icon (`assets/orcbook.ico`) and the
+//! version information shown in the file's Properties.
+
+fn main() {
+    println!("cargo:rerun-if-changed=../../assets/orcbook.ico");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let mut res = winresource::WindowsResource::new();
+    res.set_icon_with_id("../../assets/orcbook.ico", "1")
+        .set("ProductName", "orcbook")
+        .set("FileDescription", "wa-tool: inspects and extracts Warcraft Adventures data files")
+        .set("CompanyName", "Silureth")
+        .set("LegalCopyright", "Copyright (c) 2026 Silureth. MIT or Apache-2.0.");
+    res.compile().expect("embedding the Windows icon and version information");
+}

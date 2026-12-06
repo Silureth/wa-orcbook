@@ -168,7 +168,13 @@ impl App {
             .with_inner_size(PhysicalSize::new(screen::W * self.scale, screen::H * self.scale))
             .with_min_inner_size(PhysicalSize::new(screen::W / 2, screen::H / 2))
             .with_decorations(!self.wslg)
-            .with_fullscreen(self.fullscreen.then_some(Fullscreen::Borderless(None)));
+            .with_fullscreen(self.fullscreen.then_some(Fullscreen::Borderless(None)))
+            .with_window_icon(window_icon());
+        #[cfg(windows)]
+        let attrs = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs.with_taskbar_icon(window_icon())
+        };
         let window = Rc::new(event_loop.create_window(attrs)?);
         let context = softbuffer::Context::new(window.clone()).map_err(|e| anyhow::anyhow!("{e}"))?;
         let surface = softbuffer::Surface::new(&context, window.clone()).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -484,6 +490,13 @@ impl ApplicationHandler for App {
     }
 }
 
+/// orcbook's icon ("WA", from `tools/make_icon.py`) for the window and,
+/// on Windows, the taskbar.
+fn window_icon() -> Option<winit::window::Icon> {
+    const RGBA: &[u8] = include_bytes!("../../../assets/orcbook-64.rgba");
+    winit::window::Icon::from_rgba(RGBA.to_vec(), 64, 64).ok()
+}
+
 /// The event loop. On Linux, winit picks Wayland whenever WAYLAND_DISPLAY
 /// is set and fails if its socket is missing (as under some WSLg setups);
 /// use X11 then.
@@ -594,5 +607,13 @@ fn main() -> Result<()> {
     match app.error {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_window_icon_loads() {
+        assert!(super::window_icon().is_some(), "assets/orcbook-64.rgba is 64×64 RGBA");
     }
 }

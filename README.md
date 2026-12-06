@@ -168,6 +168,7 @@ See `crates/wa-engine/src/overrides.rs` for the exact rules.
 - `crates/wa-smk`: Smacker video (SMK2/SMK4) and audio decoder for the cutscenes: Bink audio (the remastered set) and Smacker DPCM (the leak's original set).
 - `crates/wa-tool`: command-line inspector and extractor.
 - `crates/orcbook`: the player: window (winit + softbuffer), input, sound output.
+- `assets/`: orcbook's icon ("WA"), drawn by `tools/make_icon.py` (standard Python; rerun it after changing the design).
 - `docs/rsc-format.md`: the container format, byte by byte.
 - `docs/audio-format.md`: the ADP1 sound format and its quirks.
 - `docs/graphics-format.md`: palettes, bitmaps, LZSS, sprites and shading tables.
