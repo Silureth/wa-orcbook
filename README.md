@@ -5,6 +5,8 @@
 [![release](https://img.shields.io/github/v/release/Silureth/wa-orcbook)](https://github.com/Silureth/wa-orcbook/releases/latest)
 [![CI](https://github.com/Silureth/wa-orcbook/actions/workflows/ci.yml/badge.svg)](https://github.com/Silureth/wa-orcbook/actions/workflows/ci.yml)
 [![dependency audit](https://github.com/Silureth/wa-orcbook/actions/workflows/audit.yml/badge.svg)](https://github.com/Silureth/wa-orcbook/actions/workflows/audit.yml)
+[![provenance: attested](https://img.shields.io/badge/provenance-attested-brightgreen)](https://github.com/Silureth/wa-orcbook/attestations)
+[![VirusTotal: scan reports](https://img.shields.io/badge/VirusTotal-scan%20reports-blue)](https://github.com/Silureth/wa-orcbook/releases/latest#verifying-the-downloads)
 
 A from-scratch, portable reimplementation of the Animation Magic engine used by
 the cancelled 1998 *Warcraft Adventures: Lord of the Clans*, written in Rust.
