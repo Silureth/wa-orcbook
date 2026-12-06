@@ -1,5 +1,11 @@
 # wa-orcbook
 
+[![license: MIT / Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](#licence)
+[![platform: Windows / Linux](https://img.shields.io/badge/platform-Windows%20%2F%20Linux-blue)](https://github.com/Silureth/wa-orcbook/releases/latest)
+[![release](https://img.shields.io/github/v/release/Silureth/wa-orcbook)](https://github.com/Silureth/wa-orcbook/releases/latest)
+[![CI](https://github.com/Silureth/wa-orcbook/actions/workflows/ci.yml/badge.svg)](https://github.com/Silureth/wa-orcbook/actions/workflows/ci.yml)
+[![dependency audit](https://github.com/Silureth/wa-orcbook/actions/workflows/audit.yml/badge.svg)](https://github.com/Silureth/wa-orcbook/actions/workflows/audit.yml)
+
 A from-scratch, portable reimplementation of the Animation Magic engine used by
 the cancelled 1998 *Warcraft Adventures: Lord of the Clans*, written in Rust.
 The goal is to run the original, unmodified data files on modern Windows,
@@ -209,3 +215,9 @@ Page 99 contains the original developers' launcher: it jumps to any
 adventure page, cutscene or game-start point. The game shows it when
 `[Common] Debug=1` (read through `KAGetIniString`); `wa-tool boot
 --service-menu` turns it on without editing BOOK.INI.
+
+## Licence
+
+MIT or Apache-2.0, at your choice: see `LICENSE-MIT` and `LICENSE-APACHE`.
+This covers the engine's code only; the game and its data belong to their
+owners and are not part of this repository.
