@@ -1,13 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
 - **An icon** ("WA") for `orcbook.exe`, `wa-tool.exe` and the game
   window, and **version information** in the Windows programs (product,
   version, description and copyright, shown in the file's Properties).
 - **Security policy** (`SECURITY.md`): report problems privately through
   GitHub's private vulnerability reporting.
-- **Dependabot** proposes dependency and GitHub action updates weekly.
+- **Dependabot** proposes dependency and GitHub action updates weekly;
+  this release includes the first (anyhow, clap and png updated).
 
 ## 1.0.1
 
