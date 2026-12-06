@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "orcbook"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1939,7 +1939,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "wa-anim"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "wa-rsc",
@@ -1947,7 +1947,7 @@ dependencies = [
 
 [[package]]
 name = "wa-audio"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "wa-rsc",
@@ -1955,7 +1955,7 @@ dependencies = [
 
 [[package]]
 name = "wa-engine"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "png",
  "thiserror 2.0.21",
@@ -1970,7 +1970,7 @@ dependencies = [
 
 [[package]]
 name = "wa-gfx"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "wa-rsc",
@@ -1978,14 +1978,14 @@ dependencies = [
 
 [[package]]
 name = "wa-rsc"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "wa-script"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "wa-rsc",
@@ -1993,14 +1993,14 @@ dependencies = [
 
 [[package]]
 name = "wa-smk"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "wa-tool"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "wa-walk"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "wa-rsc",

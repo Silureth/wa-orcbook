@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+- **The launcher shows the version** next to its title.
+- **Verifiable downloads:** each binary and archive now comes with a
+  build provenance attestation (proof that this repository's release
+  workflow built it from this tag), the release has a `SHA256SUMS.txt`,
+  and the notes link a VirusTotal scan of every download. See "Verifying
+  the downloads" below.
+- **Dependency audit:** the dependencies are checked against the RustSec
+  advisory database on every change and weekly; one dependency moved off
+  a version its author had withdrawn.
+
 ## 1.0.0
 
 The first release: orcbook plays Warcraft Adventures: Lord of the Clans

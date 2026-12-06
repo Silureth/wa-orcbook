@@ -342,8 +342,12 @@ impl Launcher {
         let (x0, y0, x1, y1) = PANEL;
         c.darken(x0, y0, x1, y1);
         let centre = |c: &Canvas, font: &str, t: &str| (x0 + x1) / 2 - c.text_width(font, t) / 2;
-        let x = centre(&c, VALUE, "orcbook");
-        c.text(VALUE, "orcbook", x, y0 + 12);
+        // "orcbook" and, in white, the version (as `orcbook --version`).
+        let version = concat!(" ", env!("CARGO_PKG_VERSION"));
+        let width = c.text_width(VALUE, "orcbook") + c.text_width(NORMAL, version);
+        let x = (x0 + x1) / 2 - width / 2;
+        let x = x + c.text(VALUE, "orcbook", x, y0 + 12);
+        c.text(NORMAL, version, x, y0 + 12);
         if !self.title.is_empty() {
             let x = centre(&c, NORMAL, &self.title);
             c.text(NORMAL, &self.title, x, y0 + 46);
