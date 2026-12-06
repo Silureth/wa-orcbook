@@ -174,7 +174,9 @@ fn decode_png(path: &Path, palette: &[[u8; 3]; 256], indexed_only: bool) -> Resu
         decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     }
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
-    let mut buf = vec![0; reader.output_buffer_size()];
+    // png 0.18: None when the decoded image would not fit in memory.
+    let size = reader.output_buffer_size().ok_or("the image is too large")?;
+    let mut buf = vec![0; size];
     let frame = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
     let (w, h) = (frame.width as usize, frame.height as usize);
     let data: Vec<u8> = if indexed {

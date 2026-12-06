@@ -279,7 +279,7 @@ fn indexed_encoder<W: std::io::Write>(w: W, r: &Rendered) -> png::Encoder<'stati
     enc.set_color(png::ColorType::Indexed);
     enc.set_depth(png::BitDepth::Eight);
     enc.set_palette(r.palette.clone());
-    enc.set_compression(png::Compression::Best);
+    enc.set_compression(png::Compression::High);
     enc
 }
 
