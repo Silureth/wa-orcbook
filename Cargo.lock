@@ -75,7 +75,7 @@ dependencies = [
  "ndk-context",
  "ndk-sys",
  "num_enum",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -755,7 +755,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "walkdir",
  "windows-link",
 ]
@@ -1795,11 +1795,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.24",
 ]
 
 [[package]]
@@ -1815,9 +1815,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1972,7 +1972,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "wa-anim"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wa-rsc",
 ]
 
@@ -1980,7 +1980,7 @@ dependencies = [
 name = "wa-audio"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wa-rsc",
 ]
 
@@ -1989,7 +1989,7 @@ name = "wa-engine"
 version = "1.0.2"
 dependencies = [
  "png",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wa-anim",
  "wa-audio",
  "wa-gfx",
@@ -2003,7 +2003,7 @@ dependencies = [
 name = "wa-gfx"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wa-rsc",
 ]
 
@@ -2011,14 +2011,14 @@ dependencies = [
 name = "wa-rsc"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "wa-script"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wa-rsc",
 ]
 
@@ -2026,7 +2026,7 @@ dependencies = [
 name = "wa-smk"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -2050,7 +2050,7 @@ dependencies = [
 name = "wa-walk"
 version = "1.0.2"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "wa-rsc",
 ]
 
